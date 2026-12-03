@@ -1,6 +1,6 @@
 # Trace 声迹 · 使用说明
 
-适用版本：0.1.0-preview.35 / Internal Test 1（Windows x64）。测试包见 [GitHub Release](https://github.com/Sceneryyyy/Trace/releases/tag/v0.1.0-preview.35-it1)，首次启动请阅读[开始说明](internal-test/START-HERE.md)与[已知问题](internal-test/KNOWN-ISSUES.md)。本指南介绍录音、回听、仪表、复核与报告操作；包内提供 Markdown 上手材料，历史 PDF 不作为 IT1 手册。版本与验证证据见 [当前交接](13-HANDOFF.md)。
+适用版本：0.1.0-preview.35 / Internal Test 1（Windows x64），以及 preview.37 共享会话候选。测试包见 [GitHub Release](https://github.com/Sceneryyyy/Trace/releases/tag/v0.1.0-preview.35-it1)，首次启动请阅读[开始说明](internal-test/START-HERE.md)与[已知问题](internal-test/KNOWN-ISSUES.md)。本指南介绍录音、回听、仪表、复核与报告操作；包内提供 Markdown 上手材料，历史 PDF 不作为 IT1 手册。版本与验证证据见 [当前交接](13-HANDOFF.md)。
 
 界面以 LeoMoon 为系列品牌，TRACE 为当前产品名；绿色至青色的狮子月牙标识同时用于顶部和 Windows 图标。
 
@@ -54,6 +54,13 @@
 - 目标改变后，旧报告保留生成时的目标并显示提示；重新生成以应用新目标。可取消或重试，开始录音时后台报告让出处理资源，录音结束后恢复。
 - “导出报告”在所选目录新建独立文件夹，包含 report.html、summary.csv、history.csv、events.csv，不嵌入音频。HTML 与 CSV 都保留范围、状态和来源标识；CSV 为原始精度，计量 PCM hash 与媒体身份分别记录。
 - 生成的预览是临时文件，最多保留八份，重启或清理相关缓存会清理。需要长期保存时使用“导出报告”；已导出的报告与原音频不会随缓存清理删除。
+
+## 跨机分享和重新打开录音会话（preview.36）
+
+- 在保存文件的分析页打开 **报告 → 测量报告 → 录音会话**，选 **完整会话 · 含音频** 或 **仅分析数据**，点击 **导出会话**，保存一个 `.tracecapture` 文件。仅分析模式可选整段或当前选区。
+- 接收方使用 preview.37，在 **音频文件 → 打开 Trace 会话** 选择文件，或拖入窗口。含音频会话可回听、重新分析和跳到标记。仅分析会话可按秒定位、查看时频变化、切换声道和查询频点。
+- 从 preview.37 起，每个 `.tracecapture` 的包文件及解包后内容均最多 2 GiB。超限可缩小选区，以仅分析数据导出。
+- Agent 可用 ZIP 工具读取 `manifest.json`、测量 CSV 和数值声谱。跨机时间对齐及二进制说明见 [共享 Trace 会话](96-TRACE-CAPTURE.md)。
 
 ## 自定义仪器工作台操作
 

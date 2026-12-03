@@ -1,5 +1,7 @@
 # 04 · 会话、音频、缓存与恢复
 
+preview.36 新增独立的 `.tracecapture` v1 共享容器。包括含音频的只读回放和仅分析数据两种模式。共享包格式、数值声谱布局、帧范围及可读 CSV 见 [96](96-TRACE-CAPTURE.md)。内部会话与分析缓存协议仍沿用原版本。
+
 2026-10-03：ExportResult/DecodeRecipe 仍为 v1。AAC-LC M4A 的容器已处理前导延迟，但物理解码可能留下少于 1024 帧的尾块；只有流的 time_base/duration_ts 精确匹配有效帧数时记录实际 endPaddingFrames，现有 decodeRange 排除它。ADTS 从原 M4A 实际首包的负 PTS/Skip Samples 取得前导延迟，不能用 initial_padding=0 或固定常数猜测。文件/物理帧/有效范围/hash 的严格等式保持，见 [80](archive/iterations/80-RELEASE-DEPENDENCY-HARDENING.md)。
 
 2026-10-02 云端修复：CaptureRegion 可选 captureQuality v1 保存估计帧、缺口帧和未知质量，estimatedFrames 保持现有字段并校验一致；计数不能超过区域帧数。内存来源缺少旧质量信息时显示 unknown，不能由新文件重新分析推定原采集完整。ExportResult 可选 continuity 持久化编码来源质量，导出再导出继承；旧导出沿来源/region 元数据追溯，循环或缺失链条返回 unknown，不依赖保留原件 PCM。Session schema 仍为 v2、ExportRecord/Result 仍为 v1（兼容可选字段）；参见 [73](archive/iterations/73-CLOUD-CODE-REVIEW.md) 修复节。

@@ -11,7 +11,7 @@ module.exports={
  extraMetadata:{name:'trace',version,description:'Trace 声迹 · Audio Recorder & Analyzer',main:'out-trace/main/index.js',author:'Trace contributors',dependencies:{},devDependencies:{}},
  npmRebuild:false,nodeGypRebuild:false,buildDependenciesFromSource:false,asar:true,
  files:['out-trace/**/*','package.json','!node_modules/**'],
- extraFiles:[{from:'docs/28-USER-GUIDE.md',to:'README-Trace.md'}],
+ extraFiles:[{from:'docs/28-USER-GUIDE.md',to:'README-Trace.md'},{from:'docs/96-TRACE-CAPTURE.md',to:'96-TRACE-CAPTURE.md'}],
  extraResources:[
   {from:'build/trace-engine/Release/trace_engine.node',to:'native/trace_engine.node'},
   {from:'resources/trace/runtime',to:'native',filter:['*.dll']},

@@ -62,7 +62,7 @@ export class PlaybackService {
  view():PlaybackView|null{
   const c=this.current;if(!c)return null
   const job=this.analyses.snapshots().find(job=>job.id===c.analysisId)
-  return {timeOffsetSeconds:c.timeOffsetSeconds,outputReady:c.outputReady,temporary:c.temporary,id:c.id,takeId:c.source.takeId,role:c.source.role,regionId:c.source.regionId,exportId:c.source.exportId,label:c.source.label,phase:c.phase,error:c.error,
+  return {readonlyCapture:c.source.readonlyCapture,timeOffsetSeconds:c.timeOffsetSeconds,outputReady:c.outputReady,temporary:c.temporary,id:c.id,takeId:c.source.takeId,role:c.source.role,regionId:c.source.regionId,exportId:c.source.exportId,label:c.source.label,phase:c.phase,error:c.error,
    positionFrame:c.positionFrame,totalFrames:c.source.frames,sampleRate:c.source.sampleRate,channelCount:c.source.channelCount,
     assetFormat:c.source.assetFormat,analysisError:job?.error||null,generation:c.generation,analysisId:c.analysisId,analysisPhase:c.temporary?'ready':job?.phase||'queued',selectionAnalysis:c.selectionAnalysis||this.analyses.snapshots().find(job=>job.id===c.selectionAnalysisId),gain:this.gain,loop:c.loop,follow:c.follow,selection:c.selection,
    startFrame:c.startFrame,endFrame:c.endFrame}

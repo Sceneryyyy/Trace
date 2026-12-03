@@ -1,5 +1,7 @@
 # 05 · 现行界面与交互约束
 
+preview.36 的录音会话在报告的测量报告分区导出，从音频文件面板打开。含音频会话恢复工作台位置和选区，仅分析会话用只读面板查看波形、时频、事件和标记。详见 [96](96-TRACE-CAPTURE.md)。
+
 适用 preview.35，2026-10-18。操作详情见 [28](28-USER-GUIDE.md)，最近实现与验证见 [89](89-FRONTEND-SIMPLIFICATION-ITERATION.md)。旧布局与阶段变更已存入[归档快照](archive/snapshots/05-UI-UX-before-archive-20261018.md)，不作为当前入口规范。
 
 ## 工作台与来源

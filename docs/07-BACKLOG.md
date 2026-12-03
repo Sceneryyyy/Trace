@@ -4,6 +4,8 @@
 
 ## 尚待推进
 
+- **preview.36 共享会话** 已实现导出、跨配置打开及 Agent 读取，进入用户验收。格式和验收步骤见 [96](96-TRACE-CAPTURE.md)。IT1 的反馈入口及剩余硬件验收继续沿用原记录。
+
 | 范围 | 下一动作与边界 |
 | --- | --- |
 | IT1 功能冻结 / 小范围内测 | 基线 3cbb4ce 的原测试包已于 2026-11-04 发布为 [GitHub Pre-release](https://github.com/Sceneryyyy/Trace/releases/tag/v0.1.0-preview.35-it1)，附校验文件；验证边界见 [95](95-INTERNAL-TEST-1.md)。下一步由用户安排少量测试者，先完成短流程与干净 Windows，再按设备分工；收到反馈才改，P0/P1 暂停受影响范围，不自动追加功能/长测 |

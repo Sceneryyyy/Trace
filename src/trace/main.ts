@@ -57,6 +57,10 @@ import {defaultDisplaySettings,validateDisplaySettings,restoreDisplaySettings,di
 import {defaultThemeId,instrumentThemeVersion,isThemeId,type ThemeId} from './instrumentThemes'
 import {restoreWindowBounds} from './windowGeometry'
 import {product} from './product'
+import {extractCapture,readCaptureSlice} from './captureArchive'
+import {exportCapture,prepareCaptureExport} from './captureExport'
+import {captureAudioName,captureExtension,type CaptureMode} from './captureArchiveTypes'
+import {mkdtemp,rm} from 'node:fs/promises'
 import type {PlaybackNative} from './playbackService'
 import type { Device, NativeMeterSnapshot, MeterSnapshot, NativeRecordSnapshot, Reply, Request, SourceFormat, TraceState } from './shared'
 const requireNative=createRequire(__filename)
@@ -114,6 +118,14 @@ const completed=new Map<string,{signature:string;reply:Omit<Reply,'state'>;bytes
 const pending=new Map<string,{signature:string;promise:Promise<Reply>}>()
 let pendingBytes=0,completedBytes=0,importRequests=0
 let mutations:Promise<unknown>=Promise.resolve()
+type OpenCapture=Awaited<ReturnType<typeof extractCapture>>
+const captureSources=new Map<string,OpenCapture>()
+let captureWorkRoot:string|undefined
+let captureAnalysis:OpenCapture|undefined
+let captureTask:{controller:AbortController;work:Promise<unknown>}|undefined
+let initialCapture:string|undefined
+let captureStartedFromArguments=false
+const captureFileArgument=(args:string[])=>args.find(path=>isAbsolute(path)&&path.toLowerCase().endsWith('.'+captureExtension))
 const testMode=process.argv.includes('--trace-test')
 const testRoot=testMode?(process.env.TRACE_TEST_ROOT?resolve(process.env.TRACE_TEST_ROOT):app.isPackaged?join(app.getPath('temp'),'Trace-validation',String(process.pid)):join(root,'artifacts')):undefined
 if(testMode){if(!testRoot||!isAbsolute(testRoot))throw Error('INVALID_TEST_ROOT');const dir=process.env.TRACE_TEST_USER_DATA?resolve(process.env.TRACE_TEST_USER_DATA):join(testRoot,'test-users',String(process.pid));if(!dir.toLowerCase().startsWith((testRoot+sep).toLowerCase()))throw Error('INVALID_TEST_USER_DATA');mkdirSync(dir,{recursive:true});app.setPath('userData',dir)}
@@ -129,7 +141,14 @@ function activateExistingWindow():void{
  if(window.isMinimized())window.restore()
  window.show();window.focus();activateWhenReady=false
 }
-app.on('second-instance',()=>activateExistingWindow())
+app.on('second-instance',(_event,args)=>{
+ activateExistingWindow()
+ const file=captureFileArgument(args)
+ if(file){
+  if(window) void queueCaptureOpen(file).catch(error=>update({captureError:String(error)}))
+  else initialCapture=file
+ }
+})
 process.on('uncaughtException',()=>{if(supportRuntime)return supportRuntime.fatal('main-uncaught');app.exit(1)})
 process.on('unhandledRejection',()=>{if(supportRuntime)return supportRuntime.fatal('main-rejection');app.exit(1)})
 function diagnosticSnapshot(){
@@ -346,6 +365,10 @@ async function acceptImportFiles(paths:unknown):Promise<import('./shared').Impor
  if(exiting)throw Error('APP_CLOSING')
  validateImportFiles(paths)
  const result:import('./shared').ImportFilesResult={accepted:[],errors:[]}
+ if(paths.length===1&&captureFileArgument(paths)){
+  try{await openCapture(paths[0])}catch(error){result.errors.push({name:basename(paths[0]),message:String(error)})}
+  return result
+ }
  for(const path of paths as string[]){try{if(testMode){const actual=await realpathAsync(path);if(!actual.toLowerCase().startsWith((testRoot!+sep).toLowerCase()))throw Error('TEST_DIRECTORY_OUTSIDE_ARTIFACTS')}const id=await imports.add(path);result.accepted.push({id,name:basename(path)})}catch(error){result.errors.push({name:basename(path),message:String(error)})}}
  return result
 }
@@ -370,13 +393,15 @@ async function chooseImportFiles(single=false):Promise<string[]>{
 function makeReportInput(playbackId:string,scope:'whole'|'selection'):ReportInput{
  const c=playback.reportContext(playbackId,scope==='selection'),a=analyses.reportInput(c.analysisId),imported=imports.has(c.source.takeId)
  const notes:string[]=[];let integrity:import('./reportTypes').ReportSource['integrity']['state']='complete'
- if(imported)notes.push('外部文件的完整性表示文件读取与解码已校验，不声明其原始录制过程完整。')
+ const archived=captureSources.get(c.source.takeId)?.manifest
+ if(archived){integrity=archived.source.integrity.state;notes.push(...archived.source.integrity.notes)}
+ else if(imported)notes.push('外部文件的完整性表示文件读取与解码已校验，不声明其原始录制过程完整。')
  else{const doc=recordings.session(c.source.takeId).document,regions=c.source.regionId?doc.regions.filter(r=>r.id===c.source.regionId):doc.regions,continuity=c.source.continuity??sourceContinuity(doc,c.source.regionId)
  if(c.source.role!=='export'&&(doc.status==='recovered'||doc.status==='failed'||regions.some(r=>r.error||r.status==='interrupted'))){integrity='unknown';notes.push('录音经过恢复或包含中断，可用文件不代表原始采集全部完整。')}
  else if(continuity==='gaps'){integrity='gaps';notes.push('原录音包含多个采集区域或中断；当前文件按内容时间排列。')}
  else if(continuity==='unknown'){integrity='unknown';notes.push('原采集质量信息不足，不能确认录音完整。')}
  else if(continuity==='estimated-silence'){integrity='estimated';notes.push('原采集含估计静音或估计时钟边界。')}}
- return {playbackId,request:{version:1,source:{origin:imported?'imported':'recording',label:c.source.label,takeId:c.source.takeId,role:c.source.role,regionId:c.source.regionId,exportId:c.source.exportId,format:assetFormatLabel(c.source.assetFormat)||c.source.sampleRate+' Hz',sourceFrames:c.source.frames,scope:{kind:scope,...c.range},integrity:{state:integrity,notes},physicalRange:a.manifest.sourceRange},cacheDirectory:a.directory,cacheKey:a.manifest.cacheKey,sourceFiles:a.source.sources},retain:()=>{try{analyses.retain(c.analysisId);return()=>analyses.release(c.analysisId)}catch(error){if(!String(error).includes('UNKNOWN_ANALYSIS_JOB'))throw error;return()=>{}}}}
+ return {playbackId,request:{version:1,source:{origin:archived?archived.source.origin:imported?'imported':'recording',label:c.source.label,takeId:c.source.takeId,role:c.source.role,regionId:c.source.regionId,exportId:c.source.exportId,format:assetFormatLabel(c.source.assetFormat)||c.source.sampleRate+' Hz',sourceFrames:c.source.frames,scope:{kind:scope,...c.range},integrity:{state:integrity,notes},physicalRange:a.manifest.sourceRange},cacheDirectory:a.directory,cacheKey:a.manifest.cacheKey,sourceFiles:a.source.sources},retain:()=>{try{analyses.retain(c.analysisId);return()=>analyses.release(c.analysisId)}catch(error){if(!String(error).includes('UNKNOWN_ANALYSIS_JOB'))throw error;return()=>{}}}}
 }
 async function reviewSource(playbackId:string,analysisId?:string){
  if(backgroundBlocked())throw Error('RECORDING_ACTIVE')
@@ -388,6 +413,97 @@ async function reviewSource(playbackId:string,analysisId?:string){
  if(exiting||recordings.busy()||playback.view()?.id!==playbackId||JSON.stringify(hashes)!==JSON.stringify(a.manifest.sourceSha256))throw Error('REVIEW_SOURCE_CHANGED')
  const identity:MarkerIdentity={sourceSha256:hashes,mediaIdentity:c.source.mediaIdentity,decodeRange:c.source.decodeRange,frames:c.source.frames,sampleRate:c.source.sampleRate,channelCount:c.source.channelCount}
  return {source:c.source,manifest:a.manifest,identity}
+}
+async function captureMarkers(source:import('./analysisService').AnalysisSource,identity:MarkerIdentity){
+ const embedded=captureSources.get(source.takeId)?.manifest.markers||[]
+ return [...new Map([...embedded,...await markers.list(identity)].map(marker=>[marker.id,marker])).values()]
+}
+async function captureRoot(){
+ return captureWorkRoot??=await mkdtemp(join(app.getPath('temp'),'tracecapture-'))
+}
+function captureProgress(message:string){if(state.captureProgress!==message)update({captureProgress:message,captureError:null})}
+async function runCaptureTask<T>(run:(signal:AbortSignal)=>Promise<T>):Promise<T>{
+ if(captureTask)throw Error('CAPTURE_BUSY')
+ if(backgroundBlocked())throw Error('RECORDING_ACTIVE')
+ const controller=new AbortController()
+ const work=Promise.resolve().then(()=>run(controller.signal))
+ captureTask={controller,work}
+ try{return await work}
+ catch(error){if(controller.signal.aborted)throw Error('CAPTURE_CANCELLED');throw error}
+ finally{captureTask=undefined;update({captureProgress:null})}
+}
+async function openCapture(path:string){
+ return runCaptureTask(async signal=>{
+  captureProgress('校验并打开会话文件')
+  const opened=await extractCapture(path,await captureRoot(),signal)
+  const {manifest:m,directory}=opened
+  try{
+   signal.throwIfAborted()
+   if(backgroundBlocked())throw Error('RECORDING_ACTIVE')
+   if(m.mode==='analysis'){
+    const previous=captureAnalysis
+    if(playback.active())await closeInspection()
+    captureAnalysis=opened
+    update({captureOpenedId:randomUUID(),capturePreview:opened.preview,captureError:null})
+    if(previous)await rm(previous.directory,{recursive:true,force:true}).catch(()=>{})
+   }else{
+    const takeId=randomUUID()
+    const source:import('./analysisService').AnalysisSource={takeId,role:'source',label:m.source.label,readonlyCapture:true,
+     sources:Array.from({length:m.audio!.count},(_,i)=>join(directory,captureAudioName(i))),cacheRoot:join(directory,'cache'),
+     sampleRate:m.source.sampleRate,channelCount:m.source.channels,frames:m.source.frames,assetFormat:m.source.format,
+     decodeRange:m.audio!.range,mediaIdentity:m.source.mediaIdentity,
+     continuity:m.source.integrity.state==='estimated'?'estimated-silence':m.source.integrity.state}
+    captureSources.set(takeId,opened)
+    try{
+     inspection=null
+     await playback.open(source,state.deviceId)
+     const file=playback.view()!
+     playback.seek(file.id,m.view.positionFrame,false)
+     playback.window(file.id,m.view.window.startFrame,m.view.window.endFrame,900)
+     if(m.view.selection)playback.selection(file.id,m.view.selection.startFrame,m.view.selection.endFrame,false)
+     resumeInput()
+     await references.bindPrimary(source,playback.view()!)
+    }catch(error){captureSources.delete(takeId);if(playback.view()?.takeId===takeId)await closeInspection();await analyses.forgetTake(takeId);throw error}
+    const previous=captureAnalysis
+    captureAnalysis=undefined
+    update({captureOpenedId:randomUUID(),capturePreview:null,captureError:null})
+    if(previous)await rm(previous.directory,{recursive:true,force:true}).catch(()=>{})
+   }
+   return {mode:m.mode}
+  }catch(error){await rm(directory,{recursive:true,force:true}).catch(()=>{});throw error}
+ })
+}
+function queueCaptureOpen(path:string){
+ const task=mutations.then(()=>openCapture(path))
+ mutations=task.then(()=>undefined,()=>undefined)
+ return task
+}
+async function captureExport(playbackId:string,mode:CaptureMode,selection:boolean){
+ return runCaptureTask(async signal=>{
+  const file=playback.view()
+  if(!file||file.id!==playbackId||file.temporary)throw Error('CAPTURE_SOURCE_UNAVAILABLE')
+  const picked=testMode&&process.env.TRACE_TEST_CAPTURE_SAVE?{canceled:false,filePath:process.env.TRACE_TEST_CAPTURE_SAVE}:
+   await dialog.showSaveDialog(window!,{title:'导出录音会话',defaultPath:'Trace.'+captureExtension,filters:[{name:'Trace 会话',extensions:[captureExtension]}]})
+  if(picked.canceled||!picked.filePath)return {cancelled:true}
+  const destination=picked.filePath.toLowerCase().endsWith('.'+captureExtension)?picked.filePath:picked.filePath+'.'+captureExtension
+  signal.throwIfAborted()
+  captureProgress('准备录音会话')
+  await holdReviewRetention()
+  let release:(()=>void)|undefined
+  try{
+   const scope=mode==='analysis'&&selection?'selection':'whole',input=makeReportInput(playbackId,scope)
+   release=input.retain()
+   const context=playback.reportContext(playbackId,scope==='selection')
+   const plan=await prepareCaptureExport(mode,context.source,context.range,(state.spectrogramSettings||defaultSpectrogramSettings).fftSize,signal)
+   const review=await reviewSource(playbackId,context.analysisId)
+   input.request.markers=await captureMarkers(review.source,review.identity)
+   const request={...input.request,targets:state.targetSettings||defaultTargetSettings}
+   const view={positionFrame:file.positionFrame,window:{startFrame:file.startFrame,endFrame:file.endFrame},selection:file.selection}
+   await exportCapture({mode,source:review.source,report:request,view,
+    destination,workRoot:await captureRoot()},plan,{spectrogramTile:request=>nativeAnalysisQueue.run(()=>engine.spectrogramTile(request),1)},signal,captureProgress)
+   return {path:destination}
+  }finally{release?.();releaseReviewRetention()}
+ })
 }
 async function chooseDirectory():Promise<boolean>{
   if(recordings.busy())throw Error('RECORDING_ACTIVE')
@@ -432,10 +548,10 @@ async function dispatch(request:Request):Promise<Reply>{
       case 'imports.openSource':shell.showItemInFolder(imports.sourceFile(request.payload.assetId as string));break
       case 'imports.openFolder':{const message=await shell.openPath(imports.folder(request.payload.assetId as string));if(message)throw Error(message);break}
       case 'imports.openRoot':{const message=await shell.openPath(imports.store.root);if(message)throw Error(message);break}
-      case 'markers.list':{await holdReviewRetention();try{const input=await reviewSource(request.payload.playbackId as string);data={key:markerKey(input.identity),markers:await markers.list(input.identity)}}finally{releaseReviewRetention()}break}
-      case 'markers.save':{await holdReviewRetention();try{const input=await reviewSource(request.payload.playbackId as string);data={markers:await markers.save(input.identity,validateMarker(request.payload.marker as import('./markerStore').ReviewMarker,input.source.frames))};update({})}finally{releaseReviewRetention()}break}
-      case 'markers.remove':{await holdReviewRetention();try{const input=await reviewSource(request.payload.playbackId as string);data={markers:await markers.save(input.identity,undefined,request.payload.markerId as string)};update({})}finally{releaseReviewRetention()}break}
-      case 'markers.jump':{await holdReviewRetention();try{const input=await reviewSource(request.payload.playbackId as string),marker=(await markers.list(input.identity)).find(m=>m.id===request.payload.markerId);if(!marker)throw Error('MARKER_NOT_FOUND');const file=playback.view()!;if(file.outputReady)await playback.pause(file.id);if(marker.endFrame)playback.selection(file.id,marker.startFrame,marker.endFrame,false);else playback.clearSelection(file.id);playback.seek(file.id,marker.startFrame,false);resumeInput();await updateReferenceSelection();publishInspectionSample()}finally{releaseReviewRetention()}break}
+      case 'markers.list':{await holdReviewRetention();try{const input=await reviewSource(request.payload.playbackId as string);data={key:markerKey(input.identity),markers:await captureMarkers(input.source,input.identity)}}finally{releaseReviewRetention()}break}
+      case 'markers.save':{await holdReviewRetention();try{const input=await reviewSource(request.payload.playbackId as string);if(input.source.readonlyCapture)throw Error('CAPTURE_READ_ONLY');data={markers:await markers.save(input.identity,validateMarker(request.payload.marker as import('./markerStore').ReviewMarker,input.source.frames))};update({})}finally{releaseReviewRetention()}break}
+      case 'markers.remove':{await holdReviewRetention();try{const input=await reviewSource(request.payload.playbackId as string);if(input.source.readonlyCapture)throw Error('CAPTURE_READ_ONLY');data={markers:await markers.save(input.identity,undefined,request.payload.markerId as string)};update({})}finally{releaseReviewRetention()}break}
+      case 'markers.jump':{await holdReviewRetention();try{const input=await reviewSource(request.payload.playbackId as string),marker=(await captureMarkers(input.source,input.identity)).find(m=>m.id===request.payload.markerId);if(!marker)throw Error('MARKER_NOT_FOUND');const file=playback.view()!;if(file.outputReady)await playback.pause(file.id);if(marker.endFrame)playback.selection(file.id,marker.startFrame,marker.endFrame,false);else playback.clearSelection(file.id);playback.seek(file.id,marker.startFrame,false);resumeInput();await updateReferenceSelection();publishInspectionSample()}finally{releaseReviewRetention()}break}
       case 'chart.prepare':{
        if(chartPreparing)throw Error('CHART_BUSY')
        if(recordings.busy()||managingLibrary)throw Error('RECORDING_ACTIVE')
@@ -496,8 +612,23 @@ async function dispatch(request:Request):Promise<Reply>{
       case 'report.prepare':{
         if(recordings.busy()||managingLibrary)throw Error('RECORDING_ACTIVE')
         await holdReviewRetention();try{const input=makeReportInput(request.payload.playbackId as string,request.payload.scope as 'whole'|'selection')
-        const review=await reviewSource(request.payload.playbackId as string,playback.reportContext(request.payload.playbackId as string,request.payload.scope==='selection').analysisId);input.request.markers=await markers.list(review.identity);data={reportId:await reports.start(input,state.targetSettings||defaultTargetSettings)};
+        const review=await reviewSource(request.payload.playbackId as string,playback.reportContext(request.payload.playbackId as string,request.payload.scope==='selection').analysisId);input.request.markers=await captureMarkers(review.source,review.identity);data={reportId:await reports.start(input,state.targetSettings||defaultTargetSettings)};
         }finally{releaseReviewRetention()}break
+      }
+      case 'capture.open':{
+       if(backgroundBlocked())throw Error('RECORDING_ACTIVE')
+       const selected=testMode&&process.env.TRACE_TEST_CAPTURE_OPEN?{canceled:false,filePaths:[process.env.TRACE_TEST_CAPTURE_OPEN]}:
+        await dialog.showOpenDialog(window!,{title:'打开 Trace 会话',properties:['openFile'],filters:[{name:'Trace 会话',extensions:[captureExtension]}]})
+       if(!selected.canceled&&selected.filePaths[0])data=await openCapture(selected.filePaths[0])
+       break
+      }
+      case 'capture.export':data=await captureExport(request.payload.playbackId as string,request.payload.mode as CaptureMode,request.payload.selection===true);break
+      case 'capture.cancel':captureTask?.controller.abort();break
+      case 'capture.slice':{
+       const opened=captureAnalysis
+       if(!opened||request.payload.archiveId!==state.captureOpenedId)throw Error('CAPTURE_SOURCE_UNAVAILABLE')
+       data=await readCaptureSlice(opened.directory,opened.manifest,request.payload.channel as number,request.payload.first as number)
+       break
       }
       case 'report.get':data=reports.result(request.payload.reportId as string);break
       case 'report.cancel':reports.cancel(request.payload.reportId as string);break
@@ -644,6 +775,7 @@ async function dispatch(request:Request):Promise<Reply>{
       }
       case 'record.start':
         chartWork?.cancel();for(const controller of reviewControllers)controller.abort();
+        if(captureTask){captureTask.controller.abort();await captureTask.work.catch(()=>{})}
         if(recordings.busy())throw Error('RECORDING_ACTIVE')
         if(!state.deviceId)throw Error('DEVICE_UNAVAILABLE')
         if(!recordings.directory&&!(await chooseDirectory()))break
@@ -849,7 +981,11 @@ app.whenReady().then(async()=>{
   })
   window.webContents.on('did-start-loading',()=>{rendererUsable=false})
   window.webContents.on('render-process-gone',()=>{rendererUsable=false})
-  window.webContents.on('did-finish-load',()=>{rendererUsable=true;emitState()})
+  window.webContents.on('did-finish-load',()=>{
+   rendererUsable=true;emitState()
+   const file=initialCapture||captureFileArgument(process.argv)
+   if(file&&!captureStartedFromArguments){captureStartedFromArguments=true;void queueCaptureOpen(file).catch(error=>update({captureError:String(error)}))}
+  })
   supportRuntime.bindWindow(window)
   const publishVisibility=()=>{const visible=Boolean(window?.isVisible()&&!window?.isMinimized());if(!visible)spectrogram?.cancel();if(state.windowVisible!==visible)update({windowVisible:visible})}
   window.on('show',publishVisibility);window.on('hide',publishVisibility);window.on('minimize',publishVisibility);window.on('restore',publishVisibility)
@@ -909,7 +1045,9 @@ app.on('before-quit',event=>{
   recordings?.prepareShutdown()
   const finish=(async()=>{
     if(importWatchTimer)clearInterval(importWatchTimer)
-    for(const controller of reviewControllers)controller.abort();await chartWork?.close();await markers?.close();chartTickets.clear()
+    for(const controller of reviewControllers)controller.abort();
+    if(captureTask){captureTask.controller.abort();await captureTask.work.catch(()=>{})}
+await chartWork?.close();await markers?.close();chartTickets.clear()
     await imports?.shutdown()
     await references?.shutdown()
     await reports?.shutdown()
@@ -917,6 +1055,7 @@ app.on('before-quit',event=>{
     // itself is torn down, otherwise an in-flight request runs against freed state.
     await Promise.all([spectrogram?.close(),instruments?.shutdown(),deliveries?.shutdown(),retention?.shutdown(),exporter?.pauseForRecording(),analyses?.shutdown(),playback?.close()])
     await nativeAnalysisQueue.close()
+    if(captureWorkRoot)await rm(captureWorkRoot,{recursive:true,force:true}).catch(error=>console.error('TRACE_CAPTURE_CLEANUP',error))
     let final:NativeRecordSnapshot|undefined
     try{final=engine?.shutdown()}catch(error){console.error('Trace shutdown:',error)}
     if(final&&recordings)await recordings.finish(final)

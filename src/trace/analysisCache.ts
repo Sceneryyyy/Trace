@@ -142,6 +142,16 @@ export class AnalysisCache {
     }
     return result
   }
+  async *waveformRows():AsyncGenerator<FileWavePoint>{
+    const stream=this.manifest.streams[0],rate=BigInt(this.manifest.sampleRate)
+    for(let index=0n;index<BigInt(stream.records);index++){
+      const row=await this.record(stream,index)
+      const min=Array.from({length:this.manifest.channelCount},(_,channel)=>row.readFloatLE(16+channel*8))
+      const max=Array.from({length:this.manifest.channelCount},(_,channel)=>row.readFloatLE(20+channel*8))
+      if(min.some((value,channel)=>!Number.isFinite(value)||!Number.isFinite(max[channel])||value>max[channel]))corrupt('wave extrema')
+      yield {startFrame:(index*rate/100n).toString(),frame:row.readBigUInt64LE(0).toString(),min,max,flags:row.readUInt32LE(8)}
+    }
+  }
   async waveform(startFrame:string,endFrame:string,width:number):Promise<FileWavePoint[]>{
     const start=this.position(startFrame),end=this.position(endFrame)
     if(end<start||!Number.isInteger(width)||width<1||width>2400)throw Error('INVALID_TIMELINE_RANGE')

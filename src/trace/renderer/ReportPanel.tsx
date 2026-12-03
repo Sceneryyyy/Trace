@@ -1,5 +1,6 @@
 import {SectionTabs} from './SectionTabs'
 import {ReviewPanel} from './ReviewPanel'
+import {CaptureExportControl} from './CapturePanel'
 import {useEffect,useMemo,useState} from 'react'
 import {userError} from '../userErrors'
 const phases={queued:'等待处理',running:'正在生成',ready:'已生成',failed:'失败',cancelled:'已取消'}
@@ -13,7 +14,7 @@ import {targetKey} from '../targetSettings'
 import type {Command,PlaybackView} from '../shared'
 import './reports.css'
 const labels={'true-peak':'TP 超限','integrated-high':'累计 I 高于目标','integrated-low':'累计 I 低于目标','momentary-high':'M 超限','short-term-high':'S 超限','data-gap':'电平数据缺口','data-error':'电平数据错误','loudness-gap':'响度窗口缺口','loudness-error':'响度窗口错误'}
-export function ReportPanel({file,targets,jobs,recording,request,onNavigate}:{file?:PlaybackView|null;targets:TargetSettings;jobs:ReportJobView[];recording:boolean;onNavigate:()=>void;request:(name:Command,payload?:Record<string,unknown>)=>Promise<unknown>}){
+export function ReportPanel({file,targets,jobs,recording,progress,request,onNavigate}:{file?:PlaybackView|null;targets:TargetSettings;jobs:ReportJobView[];recording:boolean;progress?:string|null;onNavigate:()=>void;request:(name:Command,payload?:Record<string,unknown>)=>Promise<unknown>}){
  const [section,setSection]=useState<'report'|'markers'|'chart'>('report')
  const [scope,setScope]=useState<'whole'|'selection'>(file?.selection?'selection':'whole'),[selected,setSelected]=useState(jobs[0]?.id||''),[result,setResult]=useState<ReportResult|null>(null),[error,setError]=useState(''),[page,setPage]=useState(0)
  const job=jobs.find(j=>j.id===selected),ready=Boolean(file&&!file.temporary&&!recording&&(scope==='whole'?file.analysisPhase==='ready':file.selection&&file.selectionAnalysis?.phase==='ready'))
@@ -26,6 +27,7 @@ export function ReportPanel({file,targets,jobs,recording,request,onNavigate}:{fi
   <ReviewPanel file={file} recording={recording} request={request} onNavigate={onNavigate} mode={section==='markers'?'markers':'chart'} hidden={section==='report'}/>
   <div id="report-section-report" role="tabpanel" aria-labelledby="report-section-tab-report" hidden={section!=='report'}>
   <div className="report-create"><div><strong>{file?.label||'选择已保存的文件'}</strong><small>{file?.temporary?'请先保存缓存，再生成报告。':'报告不会改写音频。临时预览请通过“导出报告”保存。'}</small></div><select aria-label="报告范围" value={scope} onChange={e=>setScope(e.target.value as typeof scope)}><option value="whole">整段</option><option value="selection" disabled={!file?.selection}>选区独立分析</option></select><button disabled={!ready} onClick={()=>file&&action('report.prepare',{playbackId:file.id,scope})}>生成报告</button></div>
+  <CaptureExportControl key={file?.id} file={file} recording={recording} progress={progress} request={request}/>
   {!ready&&file&&!file.temporary&&<small>{recording?'结束录音后可生成报告。':'等待所选范围的分析完成。'}</small>}
   {jobs.length>0&&<label className="report-select">本次报告<select aria-label="报告任务" value={selected} onChange={e=>setSelected(e.target.value)}>{jobs.map(j=><option key={j.id} value={j.id}>{j.label} · {j.scope.kind==='whole'?'整段':'选区'} · {phases[j.phase]} · {new Date(j.createdAt).toLocaleTimeString('zh-CN',{hour12:false})}</option>)}</select></label>}
   {job&&<div className="report-actions">

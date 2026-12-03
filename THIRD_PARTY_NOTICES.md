@@ -109,3 +109,8 @@ THE SOFTWARE.
 ### Trace metering modification
 
 The vendored libebur128 1.2.6 includes a local 10 Hz LRA histogram patch. Original licensing is unchanged. See native/vendor/libebur128/TRACE-PATCHES.md and SOURCE.json for the exact upstream revision and modifications.
+
+## Trace capture archive libraries
+
+The Trace capture ZIP reader and writer bundle yauzl, yazl, buffer-crc32, and pend.
+All four use the MIT license. The Windows package includes their license files in resources/licenses.

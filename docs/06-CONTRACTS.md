@@ -1,5 +1,7 @@
 # 06 · 模块接口与消息契约
 
+preview.36 增加 `capture.open {}`、`capture.export {playbackId,mode,selection}`、`capture.cancel {}` 和 `capture.slice {archiveId,channel,first}`。路径由主进程对话框、受信文件投放桥或启动参数提供。读取返回当前已验证分析包的单声道有界 FFT 分页。格式和用户流程见 [96](96-TRACE-CAPTURE.md)。
+
 2026-10-18 对照 preview.35 复核：UI88 只调整 renderer 的组织和动作入口，没有增加 IPC 命令或变更下表协议/数据版本。选中详情版本不发请求，显式查看/导出才绑定该 role/regionId/exportId；设置分类共用草稿并在应用时提交。操作说明与验证见 [28](28-USER-GUIDE.md)、[89](89-FRONTEND-SIMPLIFICATION-ITERATION.md)。下方 preview.34 增量保留。
 
 2026-10-15 对照 preview.34 源码更新。唯一类型定义为 [shared.ts](../src/trace/shared.ts)，命令与参数校验为 [contracts.ts](../src/trace/contracts.ts)，状态控制器为 [main.ts](../src/trace/main.ts)。本文列出实际接线；完整类型以源码为准，早期拟定的 `selection.analyze`、`view.returnLive` 等不是现有命令。
