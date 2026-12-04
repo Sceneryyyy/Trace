@@ -551,7 +551,28 @@ async function dispatch(request:Request):Promise<Reply>{
       case 'markers.list':{await holdReviewRetention();try{const input=await reviewSource(request.payload.playbackId as string);data={key:markerKey(input.identity),markers:await captureMarkers(input.source,input.identity)}}finally{releaseReviewRetention()}break}
       case 'markers.save':{await holdReviewRetention();try{const input=await reviewSource(request.payload.playbackId as string);if(input.source.readonlyCapture)throw Error('CAPTURE_READ_ONLY');data={markers:await markers.save(input.identity,validateMarker(request.payload.marker as import('./markerStore').ReviewMarker,input.source.frames))};update({})}finally{releaseReviewRetention()}break}
       case 'markers.remove':{await holdReviewRetention();try{const input=await reviewSource(request.payload.playbackId as string);if(input.source.readonlyCapture)throw Error('CAPTURE_READ_ONLY');data={markers:await markers.save(input.identity,undefined,request.payload.markerId as string)};update({})}finally{releaseReviewRetention()}break}
-      case 'markers.jump':{await holdReviewRetention();try{const input=await reviewSource(request.payload.playbackId as string),marker=(await captureMarkers(input.source,input.identity)).find(m=>m.id===request.payload.markerId);if(!marker)throw Error('MARKER_NOT_FOUND');const file=playback.view()!;if(file.outputReady)await playback.pause(file.id);if(marker.endFrame)playback.selection(file.id,marker.startFrame,marker.endFrame,false);else playback.clearSelection(file.id);playback.seek(file.id,marker.startFrame,false);resumeInput();await updateReferenceSelection();publishInspectionSample()}finally{releaseReviewRetention()}break}
+      case 'markers.jump':case 'markers.loop':{
+       const loop=request.command==='markers.loop',id=request.payload.playbackId as string
+       await holdReviewRetention()
+       try{
+        const input=await reviewSource(id),marker=(await captureMarkers(input.source,input.identity)).find(m=>m.id===request.payload.markerId)
+        if(!marker)throw Error('MARKER_NOT_FOUND')
+        if(loop&&!marker.endFrame)throw Error('INVALID_SELECTION')
+        const file=playback.view()
+        if(file?.id!==id||recordings.busy())throw Error('STALE_PLAYBACK_SOURCE')
+        if(file.outputReady)await playback.pause(id)
+        try{
+         if(marker.endFrame)playback.selection(id,marker.startFrame,marker.endFrame,loop)
+         else playback.clearSelection(id)
+         playback.seek(id,marker.startFrame,false)
+         if(!loop)resumeInput()
+         await updateReferenceSelection()
+         if(loop){engine.stop();update({active:false,error:null});await playback.play(id)}
+         publishInspectionSample()
+        }catch(error){if(loop)resumeInput();throw error}
+       }finally{releaseReviewRetention()}
+       break
+      }
       case 'chart.prepare':{
        if(chartPreparing)throw Error('CHART_BUSY')
        if(recordings.busy()||managingLibrary)throw Error('RECORDING_ACTIVE')

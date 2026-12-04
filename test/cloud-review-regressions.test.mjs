@@ -200,6 +200,21 @@ test('marker jumps release audition and restore monitoring, including selection 
  const reply=await review.dispatch(request('markers.jump',{playbackId:id,markerId:'marker'}))
  assert.equal(reply.ok,true);assert.equal(p.view().outputReady,false);assert.equal(p.view().positionFrame,'12000');assert.equal(starts,1);assert.equal(ranges,1);await p.close()
 })
+test('a loop tag starts from its beginning with loop enabled; a point tag cannot initiate audio',async()=>{
+ const f=await fixture(),source=await f.service.resolve('take',f.record.id),analysis=new Analysis()
+ analysis.reportInput=()=>({manifest:{sourceSha256:f.record.result.sourceSha256,cacheKey:'cache'},directory:root,source:{sources:source.sources}})
+ const native=new Native(),p=new PlaybackService(native,analysis,noop);await p.open(source,'device');const id=p.view().id
+ let stops=0,ranges=0
+ review.set(context({playback:p,analyses:analysis,markers:{list:async()=>[
+  {id:'point',startFrame:'10000',endFrame:null},{id:'range',startFrame:'12000',endFrame:'24000'}]},
+  references:{activeSlot:'a',range:async()=>ranges++,setRecordingBusy:noop},engine:{snapshot:()=>({active:false}),stop:()=>stops++}}))
+ assert.equal((await review.dispatch(request('markers.loop',{playbackId:id,markerId:'point'}))).ok,false)
+ assert.equal(p.view().outputReady,false);assert.equal(stops,0)
+ assert.equal((await review.dispatch(request('markers.loop',{playbackId:id,markerId:'range'}))).ok,true)
+ assert.equal(p.view().outputReady,true);assert.equal(native.s.playing,true);assert.equal(p.view().positionFrame,'12000')
+ assert.deepEqual(p.view().selection,{startFrame:'12000',endFrame:'24000'})
+ assert.equal(p.view().loop,true);assert.equal(stops,1);assert.equal(ranges,1);await p.close()
+})
 test('chart preparation failure after releasing output restores requested monitoring',async()=>{
  const p=new PlaybackService(new Native(),new Analysis(),noop);await p.openReplay('device',{quality:{version:1,estimatedFrames:'0',gapFrames:'0',unknown:false},frames:'48000',originFrame:'0',captureStartFrame:'0',sourceId:'device',epochId:'1',measurementEpoch:'1',sampleRate:48000,channelCount:1})
  const id=p.view().id;await p.play(id);let starts=0

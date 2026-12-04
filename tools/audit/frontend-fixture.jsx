@@ -52,6 +52,10 @@ window.trace={onState:fn=>{listeners.add(fn);return()=>listeners.delete(fn)},onS
  else if(command==='library.storage')data={audioBytes:'0',cacheBytes:'0',incomplete:false}
  else if(command==='markers.list')data={markers}
  else if(command==='markers.save'){markers=markers.filter(m=>m.id!==payload.marker.id).concat(payload.marker);data={markers}}
+ else if(command==='markers.loop'||command==='markers.jump'){
+  const tag=markers.find(x=>x.id===payload.markerId)
+  if(tag){const loop=command==='markers.loop';publish({playback:{...state.playback,positionFrame:tag.startFrame,selection:tag.endFrame?{startFrame:tag.startFrame,endFrame:tag.endFrame}:null,loop,outputReady:loop}})}
+ }
  else if(command==='markers.remove'){markers=markers.filter(m=>m.id!==payload.markerId);data={markers}}
  else if(command==='report.get')data={...reportResult,label:payload.reportId}
  else if(command==='chart.prepare'){if(heldChart){heldChart=false;await new Promise(r=>releaseChart=r)}data={ticket:'simulated-chart-ticket',svg:'<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="620"><rect width="1000" height="620" fill="white"/><text x="10" y="30">Simulated analysis only</text></svg>'}}

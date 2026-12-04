@@ -1,0 +1,10 @@
+.timeline-tags{display:grid;gap:4px;padding:3px 12px 5px;color:var(--ink,inherit)}
+.timeline-tag-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.timeline-tag-actions>strong{font-size:11px;letter-spacing:.08em;margin-right:2px}
+.timeline-tag-actions>button{font-size:11px;padding:3px 8px;min-height:23px}
+.timeline-tag-actions>small{font-size:11px}
+.timeline-tag-overview{position:relative;height:24px;margin-inline:10px;border-bottom:1px solid var(--timeline-grid)}
+.timeline-tag-overview>div{position:absolute;bottom:3px;height:5px}
+.timeline-tag-overview>.range-tag{background:var(--signal);min-width:2px}
+.timeline-tag-overview button{line-height:1.1;position:absolute;left:0;bottom:2px;transform:translateX(-50%);min-height:19px;padding:1px 3px;color:var(--signal)}
+.timeline-tag-overview button:is(:hover,:focus-visible,[aria-pressed="true"]){z-index:1;outline:1px solid currentColor}
