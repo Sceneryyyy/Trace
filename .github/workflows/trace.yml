@@ -131,6 +131,26 @@ jobs:
         with:
           path: .tools/trace-ffmpeg
           key: trace-source-codec-${{ runner.os }}-${{ hashFiles('references/trace-ffmpeg/build-lock.json', 'references/trace-ffmpeg/build-report.json', 'tools/codec/build.cjs', 'tools/codec/identity.cjs', 'tools/release/dependency-sources.cjs') }}
+      - name: Restore exact pinned codec from its verified CI candidate on cache miss
+        if: steps.codec-cache.outputs.cache-hit != 'true' && github.repository == 'Sceneryyyy/Trace'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Bridge for Windows image drift; this immutable artifact expires 2027-01-09.
+          # Regular prefetch and release source/provenance checks still run.
+          $archive = Join-Path $env:RUNNER_TEMP 'trace-pinned-codec-candidate.zip'
+          try {
+            curl.exe --silent --show-error --fail --location --retry 2 --max-time 180 --output $archive --header "Authorization: Bearer $env:GH_TOKEN" --header "Accept: application/vnd.github+json" https://api.github.com/repos/Sceneryyyy/Trace/actions/artifacts/11688230696/zip
+            if ($LASTEXITCODE -ne 0) {
+              Write-Warning 'Pinned historical codec artifact unavailable; normal pinned source build will be attempted.'
+            } else {
+              node tools/codec/restore-ci.cjs $archive
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+          } finally {
+            Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+          }
       - name: Prepare pinned codec with readable failure diagnostics
         shell: pwsh
         run: |

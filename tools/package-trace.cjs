@@ -8,7 +8,7 @@ if(fs.existsSync(localNpm)){
 }
 env.PATH=[path.dirname(process.execPath),packageBin,inheritedPath].join(path.delimiter)
 if(process.platform!=='win32'||process.arch!=='x64')throw Error('Trace packaging requires Windows x64')
-if(require('electron/package.json').version!=='42.11.10'||require('electron-builder/package.json').version!=='26.15.3')throw Error('Packaging toolchain changed')
+if(require('electron/package.json').version!=='42.11.18'||require('electron-builder/package.json').version!=='26.15.3')throw Error('Packaging toolchain changed')
 const codec=JSON.parse(fs.readFileSync(path.join(root,'ffmpeg.lock.json'),'utf8')),codecRoot=path.dirname(codec.correspondingSourceManifest)
 require('./release/dependency-sources.cjs').validateManifest(codec,JSON.parse(fs.readFileSync(path.join(root,codec.correspondingSourceManifest),'utf8')),{requireComplete:codec.build==='Trace source build'})
 const runtime=require('./release/vc-runtime.cjs').discoverRuntime(env)
@@ -27,7 +27,7 @@ if(codec.build==='Trace source build'){
  for(const [from,to]of [[codec.buildLock,'ffmpeg-build-lock.json'],[codec.buildReport,'ffmpeg-build-report.json'],['.tools/ffmpeg/system-inputs.json','ffmpeg-system-inputs.json'],['.tools/ffmpeg/config.h','ffmpeg-config.h'],['.tools/ffmpeg/config.mak','ffmpeg-config.mak']])fs.copyFileSync(path.join(root,from),path.join(licenses,to))
 }
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex')
-fs.writeFileSync(path.join(licenses,'runtime-provenance.json'),JSON.stringify({electron:'42.11.10',electronBuilder:'26.15.3',vcRedist:runtime.version+' x64',dlls:Object.fromEntries(runtime.names.map(name=>[name,sha(path.join(output,name))]))},null,2))
+fs.writeFileSync(path.join(licenses,'runtime-provenance.json'),JSON.stringify({electron:'42.11.18',electronBuilder:'26.15.3',vcRedist:runtime.version+' x64',dlls:Object.fromEntries(runtime.names.map(name=>[name,sha(path.join(output,name))]))},null,2))
 function run(command,args){const r=spawnSync(command,args,{cwd:root,env,stdio:'inherit',windowsHide:true});if(r.error||r.status!==0)throw r.error||Error('Packaging step failed')}
 run(require('electron'),['tools/m6/icon.cjs'])
 run(process.execPath,['node_modules/electron-builder/cli.js','--config','electron-builder.trace.cjs','--win',...(process.argv.includes('--dir')?['--dir']:[]),'--publish','never'])

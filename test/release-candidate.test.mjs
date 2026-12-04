@@ -57,6 +57,15 @@ test('a current full dependency audit is required; production-only or stale zero
  assert.throws(()=>validateSecurityInventory({...baseline,allDependencies:undefined},lockSha),/DEPENDENCY_ADVISORY_GATE_FAILED/)
  assert.throws(()=>validateSecurityInventory({...baseline,auditCommands:baseline.auditCommands.filter(c=>c.command.includes('--omit=dev'))},lockSha),/MISSING_SECURITY_AUDIT/)
 })
+test('codec CI recovery rejects an incomplete archive before staging any files',async t=>{
+ const {restore}=createRequire(import.meta.url)('../tools/codec/restore-ci.cjs')
+ const folder=mkdtempSync(join(tmpdir(),'trace-codec-ci-'))
+ t.after(()=>rmSync(folder,{recursive:true,force:true}))
+ const archive=join(folder,'candidate.zip'),destination=join(folder,'staged')
+ writeFileSync(archive,'truncated')
+ await assert.rejects(restore(archive,destination),/CODEC_CI_ARTIFACT_SIZE/)
+ assert.throws(()=>readFileSync(join(destination,'build-report.json')), {code:'ENOENT'})
+})
 test('historical publisher FFmpeg source cannot masquerade as complete static corresponding source',()=>{
  const manifest=JSON.parse(readFileSync(new URL('../references/ffmpeg-9.0.2/source-manifest.json',import.meta.url),'utf8'))
  const codec={...manifest.binary,upstreamCommit:manifest.upstream.commit}

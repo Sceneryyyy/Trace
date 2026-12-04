@@ -2,6 +2,14 @@
 
 更新：2026-12-03。后续 agent 先读本页和 [07](07-BACKLOG.md)，其余按任务读取 [文档索引](README.md)；不要遍历归档或整份验证 JSON。源码根为本 checkout，规则见 [AGENTS.md](../AGENTS.md)。
 
+## preview.37 · GitHub CI 修复分支（2026-12-04）
+
+- [CI #50](https://github.com/Sceneryyyy/Trace/actions/runs/47080289028) 的 portable 门禁既有过期锁文件 hash，新的全量审计也实际报告了 12 项。修复分支将 Electron/SDK 同步至 42.11.18、Vite 至 7.3.8，并对受影响的间接构建依赖做限定升级。全量及 production registry 审计在新锁文件上均为 0，历史 Windows/组件验收记录不代表新版本。
+- CI #51 portable 已通过；Windows 在获取 SDK 时发现 node-gyp 13.1 与已修复安全公告的 tar 8 流式解包调用不兼容。保持 tar 8 和原审计门禁，改为先校验官方固定 Electron 头文件压缩包，再交 node-gyp 从文件解包；另外核对安装后的 Windows x64 node.lib 哈希。
+- Windows 标准 CI 在 codec 缓存未命中时，可从 [原始验证候选](https://github.com/Sceneryyyy/Trace/actions/runs/38099859270/artifacts/11688230696) 还原精确锁定的运行时。先校验整个归档，再只取固定的成员，复用原有二进制、报告、配置、系统输入、许可与源码验证。保留 source-only 的实际编译门禁；没有把新编译器声明为旧编译器，也未更改 codec 锁。
+- 此为临时冷缓存恢复路径，历史附件有效至 2027-01-09 00:51 UTC。到期前应将经核验的同一运行时与出处保存到经批准的持久构建存储，或在受控 Windows 工具链上重新构建并完整更新证据链，不依靠 Actions 缓存永久保留。附件不可下载时仍尝试原锁定源码构建。
+- 这是 CI 修复，不是公开发布或双机验收。新版 Electron 的 Windows N-API/媒体回归以修复分支真实 CI 为准；尚未证明源码可在滚动更新的 Windows 镜像上重建。preview.37 的匹配版 PDF、签名和实机门禁不变。
+
 ## preview.37 · 单个共享会话上限 2 GiB（2026-12-03）
 
 按用户要求，单个 `.tracecapture` 的归档本身及解包后的总字节数（含清单）分别最多 2,147,483,648 字节。音频或 FFT 已超限时提前停止；生成数据和写 ZIP 时逐批检查，超限不会发布未完成的包。打开时先检查归档长度和清单申报总量，再创建解包目录。本机录音、分析缓存及操作所需的工作副本空间按现有流程计算。格式版本仍为 1，preview.36 的未超限会话仍可按相同格式读取。见 [96](96-TRACE-CAPTURE.md)。
