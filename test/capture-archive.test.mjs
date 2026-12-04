@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises'
 import {createWriteStream} from 'node:fs'
+import {createHash,randomUUID} from 'node:crypto'
 import {createRequire} from 'node:module'
 import {pipeline} from 'node:stream/promises'
 import {tmpdir} from 'node:os'
@@ -48,6 +49,28 @@ test('portable analysis captures round-trip numeric points and explicit missing-
  assert.deepEqual([...slice.statuses],[1,2])
  assert.equal(slice.columns,2)
  await assert.rejects(readCaptureSlice(opened.directory,opened.manifest,0,2),/CAPTURE_INVALID/)
+})
+
+test('a full audio archive keeps the entire source and both annotated tag types',async t=>{
+ const {dir,manifest,paths,destination}=await fixture(t)
+ const pcm=Buffer.alloc(44+2048*2)
+ pcm.write('RIFF');pcm.writeUInt32LE(pcm.length-8,4);pcm.write('WAVEfmt ',8);pcm.writeUInt32LE(16,16)
+ pcm.writeUInt16LE(1,20);pcm.writeUInt16LE(1,22);pcm.writeUInt32LE(48000,24);pcm.writeUInt32LE(96000,28)
+ pcm.writeUInt16LE(2,32);pcm.writeUInt16LE(16,34);pcm.write('data',36);pcm.writeUInt32LE(2048*2,40)
+ pcm.writeInt16LE(777,44);pcm.writeInt16LE(-777,pcm.length-2)
+ const audio=join(dir,'fixture.wav'),name='audio/part-0000.wav'
+ await writeFile(audio,pcm);paths.delete('spectrogram/channel-0.bin');paths.set(name,audio)
+ const tags=[
+  {id:randomUUID(),label:'门口脚步',comment:'第一声偏响',startFrame:'100',endFrame:null,createdAt:manifest.createdAt},
+  {id:randomUUID(),label:'反复听尾音',comment:'注意过门处',startFrame:'512',endFrame:'800',createdAt:manifest.createdAt},
+ ]
+ await writeCapture(destination,{...manifest,mode:'audio',audio:{count:1},spectrum:undefined,markers:tags,
+  source:{...manifest.source,pcmSha256:[createHash('sha256').update(pcm).digest('hex')]},
+  view:{...manifest.view,selection:{startFrame:'512',endFrame:'800'}}},paths)
+ const opened=await extractCapture(destination,dir)
+ assert.deepEqual(opened.manifest.markers,tags)
+ assert.deepEqual(opened.manifest.scope,{startFrame:'0',endFrame:'2048'})
+ assert.deepEqual(await readFile(join(opened.directory,name)),pcm)
 })
 
 test('capture export preserves an existing destination and cancellation leaves no new package',async t=>{

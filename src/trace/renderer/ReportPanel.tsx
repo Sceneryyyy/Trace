@@ -14,8 +14,8 @@ import {targetKey} from '../targetSettings'
 import type {Command,PlaybackView} from '../shared'
 import './reports.css'
 const labels={'true-peak':'TP 超限','integrated-high':'累计 I 高于目标','integrated-low':'累计 I 低于目标','momentary-high':'M 超限','short-term-high':'S 超限','data-gap':'电平数据缺口','data-error':'电平数据错误','loudness-gap':'响度窗口缺口','loudness-error':'响度窗口错误'}
-export function ReportPanel({file,targets,jobs,recording,progress,request,onNavigate}:{file?:PlaybackView|null;targets:TargetSettings;jobs:ReportJobView[];recording:boolean;progress?:string|null;onNavigate:()=>void;request:(name:Command,payload?:Record<string,unknown>)=>Promise<unknown>}){
- const [section,setSection]=useState<'report'|'markers'|'chart'>('report')
+export function ReportPanel({initialSection='report',file,targets,jobs,recording,progress,request,onNavigate}:{initialSection?:'report'|'markers';file?:PlaybackView|null;targets:TargetSettings;jobs:ReportJobView[];recording:boolean;progress?:string|null;onNavigate:()=>void;request:(name:Command,payload?:Record<string,unknown>)=>Promise<unknown>}){
+ const [section,setSection]=useState<'report'|'markers'|'chart'>(initialSection)
  const [scope,setScope]=useState<'whole'|'selection'>(file?.selection?'selection':'whole'),[selected,setSelected]=useState(jobs[0]?.id||''),[result,setResult]=useState<ReportResult|null>(null),[error,setError]=useState(''),[page,setPage]=useState(0)
  const job=jobs.find(j=>j.id===selected),ready=Boolean(file&&!file.temporary&&!recording&&(scope==='whole'?file.analysisPhase==='ready':file.selection&&file.selectionAnalysis?.phase==='ready'))
  useEffect(()=>{if(!jobs.some(j=>j.id===selected)){setSelected(jobs[0]?.id||'');setResult(null)}},[jobs,selected])
