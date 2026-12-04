@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "checkedAt": "2026-10-17T12:55:23.889256+00:00",
-  "packageLockSha256": "417fc077d38e65779e73f63a36ecc397d254a28046c62693a69bfbffaaf69a62",
+  "checkedAt": "2026-12-04T03:14:00Z",
+  "packageLockSha256": "9c5a46f569ecbad3f6696e733f7cac47d6c8a259197d0ab4c4f73d6336d89a7f",
   "releaseReady": false,
   "npmDependencyGateReady": true,
   "allDependencies": {
@@ -21,15 +21,17 @@
     "total": 0
   },
   "scope": "Full npm advisory gate plus pinned Trace-source-codec provenance. Codec/Microsoft component security, licensing and physical release acceptance remain separate.",
-  "inventorySource": "preview.35 frontend simplification; only root package version changes from preview.34, locked dependencies unchanged. Historical codec/runtime provenance remains separately scoped.",
+  "inventorySource": "preview.37 CI repair: fresh registry audits of the exact updated lockfile; prior codec and Windows runtime evidence remains historical.",
   "directToolchain": {
     "@electron/asar": "3.4.1",
     "@types/node": "24.12.0",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
+    "@types/yauzl": "3.4.0",
+    "@types/yazl": "3.3.1",
     "@vitejs/plugin-react": "5.2.0",
     "7zip-bin": "5.2.0",
-    "electron": "42.11.10",
+    "electron": "42.11.18",
     "electron-builder": "26.15.3",
     "electron-vite": "5.0.0",
     "esbuild": "0.25.12",
@@ -38,22 +40,30 @@
     "postcss": "8.5.28",
     "resedit": "1.7.2",
     "typescript": "5.9.3",
-    "vite": "7.3.6",
-    "yauzl": "2.10.0"
+    "vite": "7.3.8",
+    "yauzl": "3.4.0",
+    "yazl": "3.3.1"
   },
   "overrides": {
-    "@electron/get": "5.1.0"
+    "@electron/get": "5.1.0",
+    "cross-spawn@7": "7.1.0",
+    "fast-uri@3": "3.1.9",
+    "minimatch@9 - 10": "11.0.10",
+    "tar@7": "8.0.2",
+    "undici@6": "6.29.1",
+    "undici@7": "7.30.1",
+    "undici@8": "8.12.2"
   },
   "auditCommands": [
     {
       "command": "npm audit --json",
       "exitCode": 0,
-      "reportSha256": "c32ca030b773f94f2850f3e61a8a942058b82cd928537441fbaf310ea318997a"
+      "reportSha256": "23b067336da1e864d9985109f5ace3caf419bad36eacb0d92358d837264c04f5"
     },
     {
       "command": "npm audit --omit=dev --json",
       "exitCode": 0,
-      "reportSha256": "c32ca030b773f94f2850f3e61a8a942058b82cd928537441fbaf310ea318997a"
+      "reportSha256": "23b067336da1e864d9985109f5ace3caf419bad36eacb0d92358d837264c04f5"
     }
   ],
   "pending": [
@@ -96,7 +106,11 @@
       "vcruntime140_1.dll": "1f2d41c4aa5db0bc33ebf7b66d72943a817d7ce6cbe880502a9403823633093f"
     }
   },
-  "runtimeProvenanceFromCurrentCiAnnotations": {
+  "ffmpegKnownCveSnapshot": {
+    "verification": "docs/release/ffmpeg-advisory-ancestry-20261015.json",
+    "scope": "Official master/9.0 listed fix ancestry only; 11 CVEs covered, not a complete FFmpeg/LAME or Microsoft component assessment."
+  },
+  "historicalRuntimeProvenanceFromPreview35": {
     "sha256": "3a6bf9d7bcbd46d003cb835d67718f47fb64929d28eb8b97575568d803c2470a",
     "electron": "42.11.10",
     "electronBuilder": "26.15.3",
@@ -106,9 +120,5 @@
       "vcruntime140.dll": "d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066",
       "vcruntime140_1.dll": "1f2d41c4aa5db0bc33ebf7b66d72943a817d7ce6cbe880502a9403823633093f"
     }
-  },
-  "ffmpegKnownCveSnapshot": {
-    "verification": "docs/release/ffmpeg-advisory-ancestry-20261015.json",
-    "scope": "Official master/9.0 listed fix ancestry only; 11 CVEs covered, not a complete FFmpeg/LAME or Microsoft component assessment."
   }
 }

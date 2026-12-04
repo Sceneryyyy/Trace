@@ -2,11 +2,9 @@ const fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('no
 const {sha,validateBuildReport,validateSystemInventory}=require('./identity.cjs')
 const {prepareSources}=require('../release/dependency-sources.cjs')
 const root=path.resolve(__dirname,'../..'),hash=file=>sha(fs.readFileSync(file))
-async function install(){
- if(process.platform!=='win32'||process.arch!=='x64')throw Error('WINDOWS_X64_CODEC_REQUIRED')
+function runtimeVerifier(){
  const codec=JSON.parse(fs.readFileSync(path.join(root,'ffmpeg.lock.json'),'utf8'))
  if(codec.build!=='Trace source build')throw Error('TRACE_SOURCE_CODEC_LOCK_REQUIRED')
- await prepareSources({fetch:true,requireComplete:true})
  const lockBytes=fs.readFileSync(path.join(root,codec.buildLock)),lock=JSON.parse(lockBytes)
  const recipeHashes=Object.fromEntries(Object.keys(codec.recipeHashes).map(file=>[file,hash(path.join(root,file))]))
  function verify(folder){
@@ -17,7 +15,14 @@ async function install(){
   for(const [name,key]of [['config.h','configHeaderSha256'],['config.mak','configMakSha256'],['system-inputs.json','systemInventorySha256']])if(hash(path.join(folder,name))!==report[key])throw Error('CODEC_ATTACHMENT_CHANGED: '+name)
   validateSystemInventory(report,JSON.parse(fs.readFileSync(path.join(folder,'system-inputs.json'),'utf8')))
   for(const [file,source]of [['LICENSE','COPYING.GPLv3'],['README.txt','README-build.txt']])if(hash(path.join(folder,file))!==hash(path.join(root,'references/trace-ffmpeg',source)))throw Error('CODEC_NOTICE_CHANGED')
+  return codec
  }
+ return verify
+}
+async function install(){
+ if(process.platform!=='win32'||process.arch!=='x64')throw Error('WINDOWS_X64_CODEC_REQUIRED')
+ await prepareSources({fetch:true,requireComplete:true})
+ const verify=runtimeVerifier()
  const destination=path.join(root,'.tools/ffmpeg')
  if(fs.existsSync(path.join(destination,'build-report.json'))){verify(destination);console.log('FFMPEG_SOURCE_RUNTIME_ALREADY_VERIFIED');return}
  const staged=path.join(root,'.tools/trace-ffmpeg')
@@ -34,7 +39,7 @@ async function install(){
   try{fs.renameSync(next,destination)}catch(error){if(hadPrevious)fs.renameSync(previous,destination);throw error}
   fs.rmSync(previous,{recursive:true,force:true})
  }finally{fs.rmSync(next,{recursive:true,force:true})}
- verify(destination);console.log('FFMPEG_SOURCE_RUNTIME_VERIFIED',codec.version,codec.ffmpegSha256,codec.ffprobeSha256)
+ const checked=verify(destination);console.log('FFMPEG_SOURCE_RUNTIME_VERIFIED',checked.version,checked.ffmpegSha256,checked.ffprobeSha256)
 }
-module.exports={install}
+module.exports={install,runtimeVerifier}
 if(require.main===module)install().catch(error=>{console.error(error);process.exitCode=1})
