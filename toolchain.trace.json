@@ -46,6 +46,11 @@
       "path": "native/vendor/prism-fft",
       "upstream": "https://github.com/Boof2015/prism",
       "commit": "df0755b8caaaab85157ac51aefffca0526974fc1"
+    },
+    "electronSdkWindowsX64": {
+      "headersBytes": 347005,
+      "headersSha256": "9f248dcd75f1e7813b9ba3b6d233abe8ae3a4c0d32361c945717609d30b07e71",
+      "nodeLibSha256": "5220d62e8e3b8c45eca1a0086fc6365bdb031058c595607dfc914592f4aab107"
     }
   },
   "codecLock": "ffmpeg.lock.json",
