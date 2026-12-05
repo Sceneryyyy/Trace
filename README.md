@@ -10,7 +10,7 @@ Audio Recorder & Analyzer
 
 录下系统声音，回到每个细节。
 
-[下载 Windows 测试版](https://github.com/Sceneryyyy/Trace/releases/tag/v0.1.0-preview.35-it1) · [快速上手](docs/internal-test/START-HERE.md) · [使用说明](docs/28-USER-GUIDE.md) · [反馈问题](https://github.com/Sceneryyyy/Trace/issues)
+[下载 Windows 预发布版](https://github.com/Sceneryyyy/Trace/releases/tag/v0.1.0-preview.37) · [快速上手 PDF](output/pdf/LeoMoon-Trace-Quick-Start-preview.37-zh-CN.pdf) · [使用说明](docs/28-USER-GUIDE.md) · [反馈问题](https://github.com/Sceneryyyy/Trace/issues)
 
 </div>
 
@@ -32,7 +32,7 @@ Trace 是 LeoMoon 系列面向 **Windows 桌面**的音频录音与分析工具�
 ## 适合用来做什么
 
 - **捕捉系统声音与灵感片段**：录制所选播放设备的输出；即使没有提前按下录音，也能从监测缓存中保存最近的片段。
-- **检查游戏音效与交互声音**：结合波形、响度、频谱和声场，检查瞬态、动态变化与立体声表现。
+- **检查游戏音效与交互声音**：结合波形、响度、频谱和声场，检查瞬态、动态变化与立体声表现；用 Tag 记下爆音、突变或需要反复试听的区间。
 - **复核配音、音乐和参考素材**：导入音频，按时间范围查看响度与峰值，通过 A/B 对比和报告记录差异。
 
 ## 主要能力
@@ -43,6 +43,8 @@ Trace 是 LeoMoon 系列面向 **Windows 桌面**的音频录音与分析工具�
 | 录音与缓存保存 | 录制为 WAV，或在停止后生成 MP3/AAC；监测历史在内存中保留最多约 60 秒，可显式保存缓存或选区 |
 | 时间轴与回听 | 波形和响度历史共用游标；停止录音后定位回听、调整选区并循环试听，检查同一时刻的历史读数 |
 | 音频测量与可视化 | Peak、RMS、True Peak，M/S/I 响度与 LRA；频谱、2D/3D 声谱图，以及立体声声场、相关度和平衡 |
+| 一键 Tag | 在已打开的录音或导入素材中按 `M` 在游标处打点，拖出选区后按 `Shift+M` 保存循环区间；在 Tag 管理中补写名称和备注 |
+| 分享录音会话 | 导出 `.tracecapture`；含音频版保留整段录音和标记，不会按选区裁切。收到完整会话后可定位、循环试听而不改写分享包 |
 | 素材比较与复核 | 导入外部音频、A/B 参考比较、响度目标、标记与评论；导出 CSV/HTML 测量报告和 SVG/PNG 频谱、声谱图 |
 | 自定义工作台 | 选择显示的仪器，调整位置与尺寸，保存布局预设，并切换仪表主题 |
 
@@ -60,17 +62,17 @@ Trace 是 LeoMoon 系列面向 **Windows 桌面**的音频录音与分析工具�
 
 ## 下载与开始使用
 
-在 [GitHub Releases](https://github.com/Sceneryyyy/Trace/releases) 获取测试包与校验文件。当前下载为 [preview.35 · Internal Test 1](https://github.com/Sceneryyyy/Trace/releases/tag/v0.1.0-preview.35-it1)，适用于 Windows x64。
+在 [GitHub Releases](https://github.com/Sceneryyyy/Trace/releases/tag/v0.1.0-preview.37) 获取 **preview.37 · Windows x64 预发布版**。需要旧版时，仍可下载 [preview.35 · IT1](https://github.com/Sceneryyyy/Trace/releases/tag/v0.1.0-preview.35-it1)。
 
-1. 下载 `Trace-preview.35-IT1-Test-Kit.zip`，完整解压，阅读其中的 `START-HERE.md`。测试包同时提供匹配源码、依赖许可和反馈材料。
-2. 再解压其中的 `Trace-0.1.0-preview.35-IT1-Windows-x64.zip`，运行 `Trace.exe`，保留应用目录内的配套文件。
-3. 选择系统播放设备，在“设置与帮助 → 录音与保存”中选择录音目录与格式。开始监测并播放声音，即可观察仪器。
-4. 点击录音按钮开始录制；停止后，从“音频文件”打开录音进行定位、回听、选区循环或导出。
-5. 点击“实时”回到最新声音。需要保留尚未录制的片段时，使用“保存缓存”；需要检查已有音频时，通过“导入”载入外部素材。
+1. 下载 Release 中完整的 Windows 测试包，按同页 SHA256 文件校验后解压。包内包含匹配源码、依赖源码与许可、校验清单和快速上手说明。
+2. 解压其中的 `Trace-0.1.0-preview.37-Windows-x64.zip`，运行 `Trace.exe`，保留同目录配套文件。
+3. 选择系统播放设备，在“设置与帮助 → 录音与保存”中检查录音目录和格式。播放一段声音，确认滚动波形和电平有响应。
+4. 录音停止后，从“音频文件”打开录音。按 `M` 在游标处打点，拖出选区后按 `Shift+M` 保存循环标记，并在 Tag 管理中补写备注。
+5. 需要和同事复核时，打开“报告 → 测量报告 → 录音会话”，导出含整段音频的 `.tracecapture`。单个归档及其展开内容均以 2 GiB 为上限。
 
-> 当前提供的是未签名的预发布测试版。首次使用请阅读[已知问题](docs/internal-test/KNOWN-ISSUES.md)；更换版本时先正常退出旧程序，并将新包解压到独立目录。macOS 暂无可用分发包。
+> 当前提供的是未签名的 Windows x64 预发布测试版。更换版本时先正常退出旧程序、备份重要录音，再把新包解压到独立目录；无需为了启动关闭系统防护。真实声卡、长时录音和升级/回退不以 CI 通过代替验收。macOS 暂无分发包。
 
-详细操作见[使用说明](docs/28-USER-GUIDE.md)。参加内测可按[测试矩阵](docs/internal-test/TEST-MATRIX.md)选择适合自己设备的检查项目。
+操作细节见[快速上手 PDF](output/pdf/LeoMoon-Trace-Quick-Start-preview.37-zh-CN.pdf)和[使用说明](docs/28-USER-GUIDE.md)。
 
 ## 反馈与交流
 
