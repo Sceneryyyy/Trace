@@ -20,6 +20,21 @@ test('unknown commands and unsupported windows are rejected', () => {
   assert.throws(() => validateRequest(request('arbitrary.shell')), /INVALID_REQUEST/)
   for (const seconds of [0, 1, 4.99, -30, 60.01, NaN, Infinity, '30']) assert.throws(() => validateRequest(request('view.window', { seconds })), /INVALID_WINDOW/)
 })
+test('live cache duration is a bounded integer independent of the waveform window', () => {
+  assert.equal(isMutation('cache.configure'), true)
+  for (const seconds of [1, 60, 600]) assert.equal(validateRequest(request('cache.configure', { seconds })).payload.seconds, seconds)
+  for (const seconds of [0, 1.5, 601, '600', NaN, Infinity]) assert.throws(() => validateRequest(request('cache.configure', { seconds })), /INVALID_REPLAY_SECONDS/)
+  assert.throws(() => validateRequest(request('cache.configure', { seconds:600, extra:true })), /INVALID_REPLAY_SECONDS/)
+})
+test('marker shortcuts validate window or global keys and reject equivalent or reserved bindings', () => {
+  const command = 'markers.shortcutsConfigure'
+  assert.doesNotThrow(() => validateRequest(request(command, { point:'M', loop:'Shift+M', global:false })))
+  assert.doesNotThrow(() => validateRequest(request(command, { point:'Alt+Control+M', loop:'F9', global:true })))
+  assert.throws(() => validateRequest(request(command, { point:'Alt+Ctrl+M', loop:'CTRL+ALT+m', global:true })), /DUPLICATE/)
+  assert.throws(() => validateRequest(request(command, { point:'M', loop:'F9', global:true })), /NEEDS_MODIFIER/)
+  assert.throws(() => validateRequest(request(command, { point:'R', loop:'F9', global:false })), /TRACE_RESERVED/)
+  assert.throws(() => validateRequest(request(command, { point:'Ctrl+Ctrl+M', loop:'F9', global:true })), /INVALID_MARKER_SHORTCUT/)
+})
 test('request identity and state revision are validated', () => {
   for (const value of [null, [], 'request', 1]) assert.throws(() => validateRequest(value))
   for (const expectedStateRevision of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1, NaN]) assert.throws(() => validateRequest({ ...request(), expectedStateRevision }))

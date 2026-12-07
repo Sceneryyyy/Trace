@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
-  "checkedAt": "2026-12-04T03:14:00Z",
-  "packageLockSha256": "9c5a46f569ecbad3f6696e733f7cac47d6c8a259197d0ab4c4f73d6336d89a7f",
+  "checkedAt": "2026-12-07T07:22:21Z",
+  "packageLockSha256": "23dfa027bfb7870f2b494018fba1ef25f1bde6b41af80e66592c3afbd4911725",
   "releaseReady": false,
-  "npmDependencyGateReady": true,
+  "npmDependencyGateReady": false,
   "allDependencies": {
     "info": 0,
     "low": 0,
-    "moderate": 0,
-    "high": 0,
+    "moderate": 10,
+    "high": 1,
     "critical": 0,
-    "total": 0
+    "total": 11
   },
   "npmProductionDependencies": {
     "info": 0,
@@ -21,7 +21,7 @@
     "total": 0
   },
   "scope": "Full npm advisory gate plus pinned Trace-source-codec provenance. Codec/Microsoft component security, licensing and physical release acceptance remain separate.",
-  "inventorySource": "preview.37 CI repair: fresh registry audits of the exact updated lockfile; prior codec and Windows runtime evidence remains historical.",
+  "inventorySource": "Trace 0.2.0 exact lockfile, with dependency versions unchanged from preview.37. Local registry audits include build dependencies; the full npm audit blocks a release candidate.",
   "directToolchain": {
     "@electron/asar": "3.4.1",
     "@types/node": "24.12.0",
@@ -57,16 +57,17 @@
   "auditCommands": [
     {
       "command": "npm audit --json",
-      "exitCode": 0,
-      "reportSha256": "23b067336da1e864d9985109f5ace3caf419bad36eacb0d92358d837264c04f5"
+      "exitCode": 1,
+      "reportSha256": "c5b1fcbe9f71650587b69f883bf793cc1d81b2e70b1a9f01389d1ba2ba25693b"
     },
     {
       "command": "npm audit --omit=dev --json",
       "exitCode": 0,
-      "reportSha256": "23b067336da1e864d9985109f5ace3caf419bad36eacb0d92358d837264c04f5"
+      "reportSha256": "a473eb2423e72a5cdbd2f13020a49b92096c30a37dc6f97901c2c2f0fa27944b"
     }
   ],
   "pending": [
+    "Resolve the current full npm audit findings before release; production-only audit reports zero.",
     "FFmpeg 9.0.2/LAME 3.100 component advisory/security review; npm zero does not establish this scope",
     "Pinned Microsoft compiler/static CRT/SDK and packaged VC runtime advisory and licensing review; source inventory and system-library classification are recorded separately"
   ],

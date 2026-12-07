@@ -36,9 +36,20 @@ test('partial cache saving is retained and can use the existing recovery pipelin
 })
 test('invalid memory ranges and identities do not create a take',async()=>{
  const t=await setup({replaySave:()=>{throw Error('must not be called')}})
- for(const [info,range]of [[identity,{startFrame:'0',endFrame:'96001'}],[{...identity,frames:'2880001'},{startFrame:'0',endFrame:'1'}],[{...identity,sourceId:''},{startFrame:'0',endFrame:'1'}]]){
+ for(const [info,range]of [[identity,{startFrame:'0',endFrame:'96001'}],[{...identity,frames:'28800001'},{startFrame:'0',endFrame:'1'}],[{...identity,sourceId:''},{startFrame:'0',endFrame:'1'}]]){
   assert.throws(()=>t.service.saveReplay(info,range));assert.equal(t.service.summaries().length,0)
  }
+})
+test('saving a selection from the end of a maximum-length freeze preserves the selected frame range',async()=>{
+ const startFrame='28752000',endFrame='28800000'
+ const t=await setup({replaySave:async options=>{
+  assert.deepEqual([options.startFrame,options.endFrame],[startFrame,endFrame])
+  return wave(options,48000)
+ }})
+ const result=await t.service.saveReplay({...identity,frames:endFrame},{startFrame,endFrame})
+ const saved=t.service.session(result.takeId).document
+ assert.equal(saved.frames,'48000')
+ assert.deepEqual([saved.origin.startFrame,saved.origin.endFrame],[startFrame,endFrame])
 })
 test('cache IPC accepts only a current playback ID and selection intent, never paths',()=>{
  const req={protocolVersion:1,requestId:'test',expectedStateRevision:0,command:'cache.save',payload:{playbackId:'owned',useSelection:true}}

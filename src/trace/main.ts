@@ -3,7 +3,10 @@ import {configureSpectralDiskRegistry,spectralDiskUsage} from './spectralDiskBud
 import {SpectrogramService} from './spectrogramService'
 import {measurementConfigId} from './analysisTypes'
 import {replayQualityContinuity} from './replaySaveTypes'
-import {MarkerStore,markerKey,validateMarker,type MarkerIdentity} from './markerStore'
+import {MarkerStore,markerKey,validateMarker,type MarkerIdentity,type ReviewMarker} from './markerStore'
+import {LiveMarkers,liveMarkerRange} from './liveMarkers'
+import {defaultMarkerShortcuts,markerShortcutActions,markerTimeLabel,validateMarkerShortcuts,type MarkerShortcutAction,type MarkerShortcuts} from './markerShortcuts'
+import {defaultLiveCacheSeconds,validLiveCacheSeconds} from './replaySaveTypes'
 import {spectrumSvg,spectrogramSvg,type ChartMetadata} from './chartExport'
 import {writeFile as writeReviewFile,unlink as unlinkReviewFile} from 'node:fs/promises'
 import {monitorEventLoopDelay} from 'node:perf_hooks'
@@ -37,7 +40,7 @@ import {exportPreferencesVersion} from './exportPreferences'
 import {recordingCapacity,freeSpace} from './storageCapacity'
 import {mediaDurationNs} from './sessionTimeline'
 import {LibraryService} from './libraryService'
-import { app, BrowserWindow, dialog, ipcMain, shell, screen, clipboard,nativeImage } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell, screen, clipboard,nativeImage,globalShortcut } from 'electron'
 import { join, resolve, sep,isAbsolute } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
@@ -67,7 +70,7 @@ const requireNative=createRequire(__filename)
 const root=resolve(__dirname,'../..')
 const captureInstance=randomUUID()
 type NativeEngine=PlaybackNative&InstrumentNative&SpectrogramNative&{
-  processJob?(pid:number):{close():void|Promise<void>};runtimeModules():Record<string,string|null>;devices():Device[];start(id:string):SourceFormat;stop():void;reset():void;shutdown():NativeRecordSnapshot
+  processJob?(pid:number):{close():void|Promise<void>};runtimeModules():Record<string,string|null>;devices():Device[];start(id:string,replaySeconds?:number):SourceFormat;stop():void;reset():void;shutdown():NativeRecordSnapshot
   snapshot(seconds:number,columns:number):NativeMeterSnapshot
   recordStart(id:string,path:string,encoding:string,segmentBytes?:number,journalPath?:string):NativeRecordSnapshot
   recordStop():NativeRecordSnapshot;recordStatus():NativeRecordSnapshot
@@ -96,6 +99,9 @@ let closePromptPending=false
 let timer:ReturnType<typeof setInterval>|undefined
 let importWatchTimer:ReturnType<typeof setInterval>|undefined
 let inspection:{id:string;sourceKind:string;sourceId:string;epochId:string;measurementEpoch:string;origin:bigint;rate:number;total:bigint}|null=null
+const liveMarkers=new LiveMarkers()
+const registeredMarkerShortcuts=new Set<string>()
+let shortcutPending=false
 let finishingOutput=false,inspectionFailurePending=false
 let latestRecordingFrame:Pick<MeterSnapshot,'recording'|'recordingView'>={}
 let recordingCaptureHeld=false
@@ -159,6 +165,73 @@ function diagnosticSnapshot(){
 function sendRenderer(channel:string,value:unknown):void{if(rendererUsable&&window&&!window.isDestroyed())window.webContents.send(channel,value)}
 function emitState():void{supportRuntime?.observe();state={...state,eventSequence:(state.eventSequence||0)+1};sendRenderer('trace:state',{...state})}
 function update(patch:Partial<TraceState>):void{state={...state,...patch,revision:state.revision+1};emitState()}
+function publishLiveMarkers():void{
+ const next=liveMarkers.summary()
+ if(next.count!==(state.liveMarkers?.count??0)||next.latest!==(state.liveMarkers?.latest??null))update({liveMarkers:next})
+}
+function currentLiveMarkerRange(){
+ const source=engine.snapshot(5,1),range=liveMarkerRange(source)
+ if(!source.active||source.error||source.sourceId!==state.deviceId||!range||playback.active()||recordings.busy())throw Error('LIVE_MARKER_UNAVAILABLE')
+ return range
+}
+
+function registerMarkerShortcuts(config:MarkerShortcuts):void{
+ const desired=config.global?markerShortcutActions.map(action=>config[action]):[]
+ const added:string[]=[]
+ try{
+  for(const key of desired){
+   if(registeredMarkerShortcuts.has(key))continue
+   if(!globalShortcut.register(key,()=>{
+    const current=state.markerShortcuts
+    if(current?.global&&!state.markerShortcutConflict){
+     const action=markerShortcutActions.find(item=>current[item]===key)
+     if(action)runGlobalMarkerShortcut(action)
+    }
+   }))throw Error('MARKER_SHORTCUT_UNAVAILABLE:'+key)
+   added.push(key)
+  }
+ }catch(error){for(const key of added)globalShortcut.unregister(key);throw error}
+ for(const key of registeredMarkerShortcuts)if(!desired.includes(key))globalShortcut.unregister(key)
+ registeredMarkerShortcuts.clear()
+ for(const key of desired)registeredMarkerShortcuts.add(key)
+}
+
+function runGlobalMarkerShortcut(action:MarkerShortcutAction):void{
+ if(exiting||shortcutPending||backgroundBlocked())return
+ const file=playback.view(),playbackId=file?.id??null
+ const notify=(success:boolean,message:string)=>update({markerShortcutResult:{sequence:(state.markerShortcutResult?.sequence??0)+1,playbackId,success,message}})
+ let range:ReturnType<typeof currentLiveMarkerRange>|undefined
+ let positionFrame:string|undefined
+ try{
+  if(!file){
+   if(action==='loop')throw Error('MARKER_SHORTCUT_NEEDS_SELECTION')
+   range=currentLiveMarkerRange()
+  }else if(action==='point'&&!file.error)positionFrame=playback.markerPosition(file.id)
+ }catch(error){notify(false,error instanceof Error?error.message:String(error));return}
+ shortcutPending=true
+ const task=mutations.then(async()=>{
+  if(backgroundBlocked())return
+  try{
+   if(range){
+    if(range.start>=range.end)throw Error('LIVE_MARKER_UNAVAILABLE')
+    try{liveMarkers.add(currentLiveMarkerRange(),String(range.end-1n),range)}finally{publishLiveMarkers()}
+    notify(true,'已添加实时标记')
+    return
+   }
+   if(!file||file.id!==playback.view()?.id||file.readonlyCapture||file.error||file.analysisPhase!=='ready')throw Error('MARKER_SHORTCUT_FILE_UNAVAILABLE')
+   const selection=action==='loop'?file.selection:null
+   if(action==='loop'&&!selection)throw Error('MARKER_SHORTCUT_NEEDS_SELECTION')
+   const last=BigInt(file.totalFrames)-1n
+   if(last<0n)throw Error('MARKER_SHORTCUT_FILE_UNAVAILABLE')
+   const point=positionFrame??file.positionFrame
+   const startFrame=selection?.startFrame??(BigInt(point)>last?String(last):point)
+   const label=(action==='loop'?'循环标记 ':'点标记 ')+markerTimeLabel(startFrame,file.sampleRate)
+   await savePlaybackMarker(file.id,{id:randomUUID(),startFrame,endFrame:selection?.endFrame??null,label,comment:'',createdAt:new Date().toISOString()})
+   notify(true,'已添加：'+label)
+  }catch(error){notify(false,error instanceof Error?error.message:String(error))}
+ }).finally(()=>{shortcutPending=false})
+ mutations=task.then(()=>undefined,()=>undefined)
+}
 const memoryAnalysisTakes=new Set<string>(),memoryAnalysisJobs=new Set<string>()
 let preparingMemoryAnalysis=false
 async function prepareMemoryAnalyses():Promise<void>{
@@ -273,11 +346,12 @@ function preferencesPath():string{return join(app.getPath('userData'),'trace-set
 function savePreferences():void{
   if(!preferencesReady)return
   preferencesWriter??=new PreferencesWriter(preferencesPath(),error=>{const message=error?String(error):null;if((state.preferencesError||null)!==message)update({preferencesError:message})})
-  preferencesWriter.save(JSON.stringify({instrumentTheme:state.instrumentTheme||defaultThemeId,instrumentThemeVersion,targetSettings:state.targetSettings,spectrogramSettings:state.spectrogramSettings,windowBounds:window&&!window.isDestroyed()?window.getNormalBounds():undefined,maximized:window?.isMaximized(),instrumentSettings:state.instrumentSettings,workspace:state.workspace,displaySettingsVersion,monitoringRequested:state.monitoringRequested,displaySettings:state.displaySettings,settingsVersion:recordSettingsVersion,deviceId:state.deviceId,windowSeconds:state.windowSeconds,recordSettings:recordings.settings,recordDirectory:recordings.directory,exportPreferencesVersion,lastExportPreset:state.lastExportPreset,confirmExitWhileRecording:state.confirmExitWhileRecording!==false,lastExportSaveCopy:state.lastExportSaveCopy===true}))
+  preferencesWriter.save(JSON.stringify({instrumentTheme:state.instrumentTheme||defaultThemeId,instrumentThemeVersion,markerShortcuts:state.markerShortcuts??defaultMarkerShortcuts,targetSettings:state.targetSettings,spectrogramSettings:state.spectrogramSettings,windowBounds:window&&!window.isDestroyed()?window.getNormalBounds():undefined,maximized:window?.isMaximized(),instrumentSettings:state.instrumentSettings,workspace:state.workspace,displaySettingsVersion,monitoringRequested:state.monitoringRequested,liveCacheSeconds:state.liveCacheSeconds??defaultLiveCacheSeconds,displaySettings:state.displaySettings,settingsVersion:recordSettingsVersion,deviceId:state.deviceId,windowSeconds:state.windowSeconds,recordSettings:recordings.settings,recordDirectory:recordings.directory,exportPreferencesVersion,lastExportPreset:state.lastExportPreset,confirmExitWhileRecording:state.confirmExitWhileRecording!==false,lastExportSaveCopy:state.lastExportSaveCopy===true}))
 }
 function schedulePreferences():void{if(preferencesTimer)clearTimeout(preferencesTimer);preferencesTimer=setTimeout(()=>{try{savePreferences()}catch(error){console.error("Trace preferences:",error)}},150)}
 function startDevice(id:string):SourceFormat{
-  const format=engine.start(id);lastPollError='';update({deviceId:id,active:true,error:null});savePreferences();return format
+  const seconds=state.liveCacheSeconds??defaultLiveCacheSeconds
+  const format=engine.start(id,seconds);lastPollError='';update({deviceId:id,active:true,error:null,activeLiveCacheSeconds:seconds});savePreferences();return format
 }
 function resumeInput():void{
   if(!exiting&&!playback?.outputActive()&&state.monitoringRequested&&state.deviceId&&!engine.snapshot(5,1).active&&!recordings.busy())startDevice(state.deviceId)
@@ -338,7 +412,7 @@ async function inspectHistory(payload:Record<string,unknown>):Promise<void>{
       rate=1000000000;label='本次录音 · 第 '+(index+1)+' 段历史'
     }else if(info.sourceId!==sourceId||info.epochId!==payload.epochId||info.measurementEpoch!==payload.measurementEpoch)throw Error('STALE_INSPECTION_SOURCE')
     if(BigInt(payload.positionFrame as string)<origin){engine.replayRelease?.();throw Error('HISTORY_OUTSIDE_BUFFER')}
-    await playback.openReplay(state.deviceId,info,Number(origin)/rate,label)
+    await playback.openReplay(state.deviceId,info,Number(origin)/rate,label,take?[]:liveMarkers.freeze(info))
     inspection={id:playback.view()!.id,sourceKind,sourceId,epochId:payload.epochId as string,measurementEpoch:payload.measurementEpoch as string,origin,rate,total:BigInt(info.frames)}
   }
   const map=inspection!,view=playback.view()!
@@ -417,6 +491,18 @@ async function reviewSource(playbackId:string,analysisId?:string){
 async function captureMarkers(source:import('./analysisService').AnalysisSource,identity:MarkerIdentity){
  const embedded=captureSources.get(source.takeId)?.manifest.markers||[]
  return [...new Map([...embedded,...await markers.list(identity)].map(marker=>[marker.id,marker])).values()]
+}
+async function savePlaybackMarker(id:string,marker:ReviewMarker):Promise<ReviewMarker[]>{
+ if(playback.view()?.temporary){
+  if(recordings.busy())throw Error('RECORDING_ACTIVE')
+  return playback.saveReplayMarker(id,marker)
+ }
+ await holdReviewRetention()
+ try{
+  const input=await reviewSource(id)
+  if(input.source.readonlyCapture)throw Error('CAPTURE_READ_ONLY')
+  return await markers.save(input.identity,validateMarker(marker,input.source.frames))
+ }finally{releaseReviewRetention()}
 }
 async function captureRoot(){
  return captureWorkRoot??=await mkdtemp(join(app.getPath('temp'),'tracecapture-'))
@@ -548,14 +634,40 @@ async function dispatch(request:Request):Promise<Reply>{
       case 'imports.openSource':shell.showItemInFolder(imports.sourceFile(request.payload.assetId as string));break
       case 'imports.openFolder':{const message=await shell.openPath(imports.folder(request.payload.assetId as string));if(message)throw Error(message);break}
       case 'imports.openRoot':{const message=await shell.openPath(imports.store.root);if(message)throw Error(message);break}
-      case 'markers.list':{await holdReviewRetention();try{const input=await reviewSource(request.payload.playbackId as string);data={key:markerKey(input.identity),markers:await captureMarkers(input.source,input.identity)}}finally{releaseReviewRetention()}break}
-      case 'markers.save':{await holdReviewRetention();try{const input=await reviewSource(request.payload.playbackId as string);if(input.source.readonlyCapture)throw Error('CAPTURE_READ_ONLY');data={markers:await markers.save(input.identity,validateMarker(request.payload.marker as import('./markerStore').ReviewMarker,input.source.frames))};update({})}finally{releaseReviewRetention()}break}
+      case 'markers.shortcutsConfigure':{
+       const config=validateMarkerShortcuts(request.payload)
+       registerMarkerShortcuts(config)
+       update({markerShortcuts:config,markerShortcutConflict:null});savePreferences();break
+      }
+      case 'markers.liveAdd':{
+       const {positionFrame,...identity}=request.payload as {positionFrame:string;sourceId:string;epochId:string;measurementEpoch:string;sampleRate:number}
+       try{liveMarkers.add(currentLiveMarkerRange(),positionFrame,identity)}finally{publishLiveMarkers()}
+       break
+      }
+      case 'markers.liveAnnotate':{
+       const {markerId,label,comment}=request.payload as {markerId:string;label:string;comment:string}
+       try{liveMarkers.annotate(currentLiveMarkerRange(),markerId,label,comment)}finally{publishLiveMarkers()}
+       break
+      }
+      case 'markers.list':{
+       const id=request.payload.playbackId as string
+       if(playback.view()?.temporary){data={markers:playback.replayMarkerList(id)};break}
+       await holdReviewRetention();try{const input=await reviewSource(id);data={key:markerKey(input.identity),markers:await captureMarkers(input.source,input.identity)}}finally{releaseReviewRetention()}break
+      }
+      case 'markers.save':{
+       const id=request.payload.playbackId as string,marker=request.payload.marker as ReviewMarker
+       data={markers:await savePlaybackMarker(id,marker)};update({});break
+      }
       case 'markers.remove':{await holdReviewRetention();try{const input=await reviewSource(request.payload.playbackId as string);if(input.source.readonlyCapture)throw Error('CAPTURE_READ_ONLY');data={markers:await markers.save(input.identity,undefined,request.payload.markerId as string)};update({})}finally{releaseReviewRetention()}break}
       case 'markers.jump':case 'markers.loop':{
        const loop=request.command==='markers.loop',id=request.payload.playbackId as string
-       await holdReviewRetention()
+       const temporary=playback.view()?.temporary
+       if(!temporary)await holdReviewRetention()
        try{
-        const input=await reviewSource(id),marker=(await captureMarkers(input.source,input.identity)).find(m=>m.id===request.payload.markerId)
+        let available:ReviewMarker[]|undefined
+        if(temporary)available=playback.replayMarkerList(id)
+        else{const input=await reviewSource(id);available=await captureMarkers(input.source,input.identity)}
+        const marker=available?.find(m=>m.id===request.payload.markerId)
         if(!marker)throw Error('MARKER_NOT_FOUND')
         if(loop&&!marker.endFrame)throw Error('INVALID_SELECTION')
         const file=playback.view()
@@ -570,7 +682,7 @@ async function dispatch(request:Request):Promise<Reply>{
          if(loop){engine.stop();update({active:false,error:null});await playback.play(id)}
          publishInspectionSample()
         }catch(error){if(loop)resumeInput();throw error}
-       }finally{releaseReviewRetention()}
+       }finally{if(!temporary)releaseReviewRetention()}
        break
       }
       case 'chart.prepare':{
@@ -759,10 +871,12 @@ async function dispatch(request:Request):Promise<Reply>{
         if(playback.active())await closeInspection()
         if(!recordings.busy()&&!state.active&&state.deviceId){update({monitoringRequested:true});startDevice(state.deviceId)}
         break
-      case 'live.replay':
+      case 'live.replay':{
         if(playback.active())throw Error('INSPECTION_ACTIVE')
         if(engine.snapshot(5,1).sourceId!==state.deviceId)throw Error('REPLAY_EMPTY')
-        await playback.openReplay(state.deviceId);break
+        const info=engine.replayFreeze()
+        await playback.openReplay(state.deviceId,info,undefined,undefined,liveMarkers.freeze(info));break
+      }
       case 'live.stop':
         if(playback.outputActive())throw Error('PLAYBACK_ACTIVE')
         if(recordings.busy())throw Error('RECORDING_ACTIVE')
@@ -784,6 +898,9 @@ async function dispatch(request:Request):Promise<Reply>{
       case 'record.configure':
         recordings.configure(request.payload);savePreferences();break
       case 'record.chooseDirectory':data=await chooseDirectory();break
+      case 'cache.configure':
+        if(state.liveCacheSeconds!==request.payload.seconds){update({liveCacheSeconds:request.payload.seconds as number});savePreferences()}
+        break
       case 'cache.save':{
         if(recordings.busy())throw Error('RECORDING_ACTIVE')
         const replay=playback.replayForSave(request.payload.playbackId as string,request.payload.useSelection as boolean)
@@ -918,9 +1035,11 @@ function handle(event:Electron.IpcMainInvokeEvent,raw:unknown):Promise<Reply>|Re
   }
 }
 async function initialize():Promise<void>{
-  let preferred:{instrumentTheme?:unknown;targetSettings?:unknown;spectrogramSettings?:unknown;instrumentSettings?:unknown;workspace?:unknown;monitoringRequested?:boolean;deviceId?:string;windowSeconds?:number;recordSettings?:unknown;recordDirectory?:string;displaySettings?:unknown;lastExportPreset?:unknown;confirmExitWhileRecording?:boolean;lastExportSaveCopy?:boolean}={}
+  let preferred:{markerShortcuts?:unknown;instrumentTheme?:unknown;targetSettings?:unknown;spectrogramSettings?:unknown;instrumentSettings?:unknown;workspace?:unknown;monitoringRequested?:boolean;liveCacheSeconds?:unknown;deviceId?:string;windowSeconds?:number;recordSettings?:unknown;recordDirectory?:string;displaySettings?:unknown;lastExportPreset?:unknown;confirmExitWhileRecording?:boolean;lastExportSaveCopy?:boolean}={}
   try{preferred=JSON.parse(await readMetadata(preferencesPath(),512*1024,'INVALID_PREFERENCES_FILE'))}catch{}
   if(validWindowSeconds(preferred.windowSeconds))state.windowSeconds=preferred.windowSeconds
+  state.liveCacheSeconds=validLiveCacheSeconds(preferred.liveCacheSeconds)?preferred.liveCacheSeconds:defaultLiveCacheSeconds
+  try{state.markerShortcuts=validateMarkerShortcuts(preferred.markerShortcuts)}catch{state.markerShortcuts=defaultMarkerShortcuts}
   state.instrumentTheme=restoreInstrumentTheme(preferred.instrumentTheme)
   state.instrumentSettings=restoreInstrumentSettings(preferred.instrumentSettings)
   state.spectrogramSettings=restoreSpectrogramSettings(preferred.spectrogramSettings)
@@ -942,6 +1061,7 @@ async function initialize():Promise<void>{
   }else if(preferred.recordDirectory){try{await recordings.setDirectory(preferred.recordDirectory)}catch{update({recordDirectoryError:'SAVE_DIRECTORY_UNAVAILABLE'})}}
   syncRecordingState();await library.refresh()
   preferencesReady=true
+  try{registerMarkerShortcuts(state.markerShortcuts)}catch(error){state.markerShortcutConflict=error instanceof Error?error.message:String(error)}
   const devices=engine.devices()
   const device=devices.find(d=>d.id===preferred.deviceId&&d.supported)||devices.find(d=>d.isDefault&&d.supported)
   if(device){if(state.monitoringRequested)startDevice(device.id);else update({deviceId:device.id,active:false,error:null})}else update({error:'没有可用的单声道或双声道播放设备。'})
@@ -1037,6 +1157,7 @@ app.whenReady().then(async()=>{
     const skip=(!window.isVisible()||window.isMinimized())&&++displayTick%10!==0
     const record=engine.recordStatus()
     const source=engine.snapshot(skip?10:state.windowSeconds,skip?1:900)
+    liveMarkers.sync(liveMarkerRange(source));publishLiveMarkers()
     recordings.observe(record,{recoverable:source.diagnostics.sourceRecoverable===true,error:source.error});releaseRecordingCapture()
     if(source.error&&state.error!==source.error)update({active:false,error:source.error})
     latestRecordingFrame={recording:record,recordingView:recordings.display(record)}
@@ -1060,6 +1181,8 @@ let exiting=false,readyToQuit=false
 app.on('before-quit',event=>{
   if(readyToQuit)return
   event.preventDefault();if(exiting)return;try{if(window&&!window.isDestroyed())savePreferences()}catch(error){console.error('Trace preferences:',error)}exiting=true
+  for(const key of registeredMarkerShortcuts)globalShortcut.unregister(key)
+  registeredMarkerShortcuts.clear()
   supportRuntime?.stopDialogs()
   if(timer)clearInterval(timer)
   if(preferencesTimer)clearTimeout(preferencesTimer)

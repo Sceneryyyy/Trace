@@ -1,5 +1,5 @@
 import type {ReplaySaveIdentity,ReplaySaveRequest,ReplaySaveResult} from './replaySaveTypes'
-import {validateReplayQuality} from './replaySaveTypes'
+import {maxLiveCacheSeconds,validateReplayQuality} from './replaySaveTypes'
 import {sourceContinuity} from './captureIntegrity'
 export {sourceContinuity} from './captureIntegrity'
 import {nativeFilePath} from './nativeFilePath'
@@ -148,7 +148,7 @@ export class RecordingService {
   if(!this.native.replaySave)throw Error('CACHE_SAVE_UNAVAILABLE')
   if(typeof info.sourceId!=='string'||!info.sourceId||info.sourceId.length>1024||info.sourceId.includes('\0')||!Number.isInteger(info.sampleRate)||info.sampleRate<8000||info.sampleRate>96000||![1,2].includes(info.channelCount)||
    ![info.frames,info.originFrame,info.captureStartFrame,info.epochId,info.measurementEpoch,range.startFrame,range.endFrame].every(u64)||
-   BigInt(info.frames)>BigInt(info.sampleRate)*60n||BigInt(range.endFrame)>BigInt(info.frames)||BigInt(range.startFrame)>=BigInt(range.endFrame))throw Error('INVALID_REPLAY_SELECTION')
+   BigInt(info.frames)>BigInt(info.sampleRate)*BigInt(maxLiveCacheSeconds)||BigInt(range.endFrame)>BigInt(info.frames)||BigInt(range.startFrame)>=BigInt(range.endFrame))throw Error('INVALID_REPLAY_SELECTION')
   const settings={...this.settings},task=Promise.resolve().then(()=>this.writeReplay(info,range,settings))
   this.cacheSaving=task;this.jobs=Promise.allSettled([this.jobs,task]).then(()=>undefined);this.changed()
   return task.finally(()=>{if(this.cacheSaving===task)this.cacheSaving=undefined;this.changed()})

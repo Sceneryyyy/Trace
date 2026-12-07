@@ -50,12 +50,17 @@ test('portable CI gate requires actual GitHub run metadata and a read token',()=
 })
 test('a current full dependency audit is required; production-only or stale zero counts cannot authorize a candidate',()=>{
  const baseline=JSON.parse(readFileSync(new URL('../docs/release/security-baseline.json',import.meta.url),'utf8'))
- const lockSha=baseline.packageLockSha256
- validateSecurityInventory(baseline,lockSha)
- assert.throws(()=>validateSecurityInventory(baseline,'0'.repeat(64)),/STALE_SECURITY_INVENTORY/)
- assert.throws(()=>validateSecurityInventory({...baseline,allDependencies:{...baseline.allDependencies,high:1,total:1}},lockSha),/DEPENDENCY_ADVISORY_GATE_FAILED/)
- assert.throws(()=>validateSecurityInventory({...baseline,allDependencies:undefined},lockSha),/DEPENDENCY_ADVISORY_GATE_FAILED/)
- assert.throws(()=>validateSecurityInventory({...baseline,auditCommands:baseline.auditCommands.filter(c=>c.command.includes('--omit=dev'))},lockSha),/MISSING_SECURITY_AUDIT/)
+ const lockSha=createHash('sha256').update(readFileSync(new URL('../package-lock.json',import.meta.url))).digest('hex')
+ assert.equal(baseline.packageLockSha256,lockSha)
+ if(baseline.allDependencies.total||baseline.npmProductionDependencies.total)assert.throws(()=>validateSecurityInventory(baseline,lockSha),/DEPENDENCY_ADVISORY_GATE_FAILED/)
+ else validateSecurityInventory(baseline,lockSha)
+ const zero={info:0,low:0,moderate:0,high:0,critical:0,total:0}
+ const ready={packageLockSha256:lockSha,allDependencies:zero,npmProductionDependencies:zero,auditCommands:['npm audit --json','npm audit --omit=dev --json'].map(command=>({command,exitCode:0,reportSha256:'a'.repeat(64)}))}
+ validateSecurityInventory(ready,lockSha)
+ assert.throws(()=>validateSecurityInventory(ready,'0'.repeat(64)),/STALE_SECURITY_INVENTORY/)
+ assert.throws(()=>validateSecurityInventory({...ready,allDependencies:{...zero,high:1,total:1}},lockSha),/DEPENDENCY_ADVISORY_GATE_FAILED/)
+ assert.throws(()=>validateSecurityInventory({...ready,allDependencies:undefined},lockSha),/DEPENDENCY_ADVISORY_GATE_FAILED/)
+ assert.throws(()=>validateSecurityInventory({...ready,auditCommands:ready.auditCommands.slice(1)},lockSha),/MISSING_SECURITY_AUDIT/)
 })
 test('codec CI recovery rejects an incomplete archive before staging any files',async t=>{
  const {restore}=createRequire(import.meta.url)('../tools/codec/restore-ci.cjs')

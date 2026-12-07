@@ -7,7 +7,7 @@ module.exports={
  productName:'Trace',
  electronVersion:'42.11.18',
  electronDist:'node_modules/electron/dist',
- directories:{output:'dist-trace/'+version.replace('0.1.0-','')+(buildTag?'-'+buildTag:''),app:'.tools/trace-package-app'},
+ directories:{output:'dist-trace/'+version+(buildTag?'-'+buildTag:''),app:'.tools/trace-package-app'},
  extraMetadata:{name:'trace',version,description:'Trace 声迹 · Audio Recorder & Analyzer',main:'out-trace/main/index.js',author:'Trace contributors',dependencies:{},devDependencies:{}},
  npmRebuild:false,nodeGypRebuild:false,buildDependenciesFromSource:false,asar:true,
  files:['out-trace/**/*','package.json','!node_modules/**'],

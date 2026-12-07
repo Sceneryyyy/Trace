@@ -7,9 +7,9 @@ module.exports=async context=>{
  if(!icon.icons.length)throw Error('Trace icon missing')
  const groups=ResEdit.Resource.IconGroupEntry.fromEntries(resources.entries)
  for(const group of groups)ResEdit.Resource.IconGroupEntry.replaceIconsForResource(resources.entries,group.id,group.lang,icon.icons.map(i=>i.data))
- const productVersion=context.packager.appInfo.version,parts=/^([0-9]+)[.]([0-9]+)[.]([0-9]+)(?:-preview[.]([0-9]+))?$/.exec(productVersion)
+ const productVersion=context.packager.appInfo.version,parts=/^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/.exec(productVersion)
  if(!parts)throw Error('Unsupported Trace product version')
- const numbers=parts.slice(1).map(v=>Number(v||0)),fileVersion=numbers.join('.')
+ const numbers=[...parts.slice(1).map(Number),0],fileVersion=numbers.join('.')
  const versions=ResEdit.Resource.VersionInfo.fromEntries(resources.entries)
  for(const version of versions){
   version.setFileVersion(...numbers);version.setProductVersion(...numbers)

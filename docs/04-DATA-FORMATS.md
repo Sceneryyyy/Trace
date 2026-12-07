@@ -1,5 +1,7 @@
 # 04 · 会话、音频、缓存与恢复
 
+实时标记最多 512 枚，只在主进程内存中保留。标记使用设备、采集轮次、计量轮次和实际采样率识别来源，以原生可冻结缓存的帧范围为准。冻结时复制仍处于半开帧区间内的标记，减去缓存起始采集帧供回放定位。冻结快照的标记编辑随快照释放。已保存录音使用已有持久化复核标记格式。
+
 preview.36 新增独立的 `.tracecapture` v1 共享容器。包括含音频的只读回放和仅分析数据两种模式。共享包格式、数值声谱布局、帧范围及可读 CSV 见 [96](96-TRACE-CAPTURE.md)。内部会话与分析缓存协议仍沿用原版本。
 
 2026-10-03：ExportResult/DecodeRecipe 仍为 v1。AAC-LC M4A 的容器已处理前导延迟，但物理解码可能留下少于 1024 帧的尾块；只有流的 time_base/duration_ts 精确匹配有效帧数时记录实际 endPaddingFrames，现有 decodeRange 排除它。ADTS 从原 M4A 实际首包的负 PTS/Skip Samples 取得前导延迟，不能用 initial_padding=0 或固定常数猜测。文件/物理帧/有效范围/hash 的严格等式保持，见 [80](archive/iterations/80-RELEASE-DEPENDENCY-HARDENING.md)。

@@ -5,11 +5,34 @@ import {mkdir,mkdtemp,readFile,writeFile,readdir,rm,symlink} from 'node:fs/promi
 import {resolve,join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 await mkdir('artifacts/p0-p1',{recursive:true})
-const modules=['performance','spectrumDisplay','instrumentTypes','referenceMatch','spectrogramOverview','spectrogramView','spectrogramService','spectralDiskBudget','markerStore','loudnessDistribution','chartExport']
+const modules=['performance','spectrumDisplay','instrumentTypes','referenceMatch','spectrogramOverview','spectrogramView','spectrogramService','spectralDiskBudget','markerStore','liveMarkers','loudnessDistribution','chartExport']
 await build({stdin:{contents:modules.map(name=>`export * from './src/trace/${name}'`).join('\n'),resolveDir:resolve('.')},outfile:'artifacts/p0-p1/checks.cjs',bundle:true,platform:'node',format:'cjs'})
 const m=(await import(pathToFileURL(resolve('artifacts/p0-p1/checks.cjs')))).default
 const metric=(value,unit='LUFS',status='ready')=>({value:status==='ready'?value:null,unit,status})
 const tile=(first,columns=64)=>({firstFrame:String(first),columns,fftSize:512,hop:128,bins:257,sampleRate:8000,channels:1,decibels:new Float32Array(columns*257).fill(-100),status:new Uint8Array(columns).fill(1)})
+test('live marks follow the retained frame range and rebase only into the matching frozen capture',()=>{
+ const markers=new m.LiveMarkers()
+ const identity={sourceId:'device-a',epochId:'3',measurementEpoch:'2',sampleRate:96000}
+ const range={...identity,start:1000n,end:2000n}
+ assert.throws(()=>markers.add(range,'999',identity),/OUTSIDE_CACHE/)
+ assert.throws(()=>markers.add(range,'2000',identity),/OUTSIDE_CACHE/)
+ assert.throws(()=>markers.add(range,'1100',{...identity,epochId:'2'}),/OUTSIDE_CACHE/)
+ for(const frame of ['1000','1200','1400','1600'])markers.add(range,frame,identity)
+ const last=markers.summary().latest
+ markers.annotate(range,last.id,'瞬态','检查左声道')
+ const replay={...identity,originFrame:'500',captureStartFrame:'1200',frames:'401',channelCount:2}
+ const frozen=markers.freeze(replay)
+ assert.deepEqual(frozen.map(item=>item.startFrame),['0','200','400'])
+ assert.deepEqual([frozen[2].id,frozen[2].label,frozen[2].comment],[last.id,'瞬态','检查左声道'])
+ assert.deepEqual(markers.freeze({...replay,frames:'400'}).map(item=>item.startFrame),['0','200'])
+ assert.deepEqual(markers.freeze({...replay,sourceId:'device-b'}),[])
+ assert.deepEqual(markers.freeze({...replay,measurementEpoch:'3'}),[])
+ markers.sync({...range,start:1401n})
+ assert.equal(markers.summary().count,1)
+ markers.sync({...range,epochId:'4'})
+ assert.equal(markers.summary().count,0)
+ assert.equal(frozen.length,3)
+})
 test('performance history is bounded and reports only finite observations',()=>{
  const p=new m.PerformanceWindow();assert.equal(p.snapshot().p99Ms,null);for(let n=0;n<5000;n++)p.observe(n);p.observe(NaN);p.observe(-1);const s=p.snapshot();assert.equal(s.count,5000);assert.equal(s.windowCount,2048);assert.equal(s.maxMs,4999);assert(s.p50Ms>3900);assert(s.p99Ms<5000)
 })

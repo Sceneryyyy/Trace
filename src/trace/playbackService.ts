@@ -7,6 +7,7 @@ import {randomUUID} from 'node:crypto'
 import {measurementConfigId} from './analysisTypes'
 import type {HistoricalMetrics} from './analysisTypes'
 import type {AnalysisService,AnalysisSource} from './analysisService'
+import {validateMarker,type ReviewMarker} from './markerStore'
 import type {FileView,Metric,NativePlaybackSnapshot,NativeMeterSnapshot,PlaybackView,WavePoint,LoudnessPoint,AnalysisJobView,NativeRecordSnapshot} from './shared'
 export type ReplayInfo={quality?:ReplayQuality;frames:string;originFrame:string;captureStartFrame:string;sourceId:string;epochId:string;measurementEpoch:string;sampleRate:number;channelCount:number}
 export type PlaybackNative={
@@ -23,7 +24,7 @@ export type PlaybackNative={
  playbackVolume(gain:number):void;playbackSnapshot():NativePlaybackSnapshot
 }
 type Context={
- temporary?:boolean;replayInfo?:ReplayInfo;readError:boolean;timeOffsetSeconds:number;deviceId:string;outputReady:boolean;nativeGeneration:string;selectionAnalysis?:AnalysisJobView;
+ temporary?:boolean;replayInfo?:ReplayInfo;replayMarkers?:ReviewMarker[];readError:boolean;timeOffsetSeconds:number;deviceId:string;outputReady:boolean;nativeGeneration:string;selectionAnalysis?:AnalysisJobView;
  id:string;source:AnalysisSource;analysisId:string;selectionAnalysisId?:string;ready:boolean;generation:string;phase:string;error:string|null
  positionFrame:string;desiredPlaying:boolean;loop:boolean;follow:boolean;selection:{startFrame:string;endFrame:string}|null
  startFrame:string;endFrame:string;width:number;viewGeneration:number
@@ -58,6 +59,24 @@ export class PlaybackService {
  outputActive():boolean{return Boolean(this.current?.outputReady)}
  renameTake(takeId:string,oldName:string,name:string):void{const c=this.current;if(c?.source.takeId===takeId&&c.source.label.startsWith(oldName)){c.source={...c.source,label:name+c.source.label.slice(oldName.length)};this.changed()}}
  replayForSave(id:string,selection:boolean):{info:ReplayInfo;range:{startFrame:string;endFrame:string}}{const c=this.context(id);if(!c.temporary||!c.replayInfo)throw Error('NOT_MEMORY_HISTORY');if(selection&&!c.selection)throw Error('INVALID_SELECTION');return {info:{...c.replayInfo},range:selection?{...c.selection!}:{startFrame:'0',endFrame:c.source.frames}}}
+ replayMarkerList(id:string):ReviewMarker[]|undefined{return this.context(id).replayMarkers}
+ markerPosition(id:string):string{
+  const c=this.context(id)
+  if(c.outputReady){
+   const current=this.native.playbackSnapshot()
+   if(current.id===id&&BigInt(current.generation)>=BigInt(c.nativeGeneration))return current.positionFrame
+  }
+  return c.positionFrame
+ }
+ saveReplayMarker(id:string,marker:ReviewMarker):ReviewMarker[]{
+  const c=this.context(id)
+  if(!c.replayMarkers)throw Error('NOT_MEMORY_HISTORY')
+  const next=c.replayMarkers.filter(item=>item.id!==marker.id)
+  if(next.length>=512)throw Error('MARKER_LIMIT')
+  next.push(validateMarker(marker,c.source.frames))
+  next.sort((a,b)=>BigInt(a.startFrame)<BigInt(b.startFrame)?-1:BigInt(a.startFrame)>BigInt(b.startFrame)?1:0)
+  return c.replayMarkers=next
+ }
  setOutputDevice(id:string):void{if(this.current&&!this.current.outputReady){this.current.deviceId=id;this.changed()}}
  view():PlaybackView|null{
   const c=this.current;if(!c)return null
@@ -67,17 +86,17 @@ export class PlaybackService {
     assetFormat:c.source.assetFormat,analysisError:job?.error||null,generation:c.generation,analysisId:c.analysisId,analysisPhase:c.temporary?'ready':job?.phase||'queued',selectionAnalysis:c.selectionAnalysis||this.analyses.snapshots().find(job=>job.id===c.selectionAnalysisId),gain:this.gain,loop:c.loop,follow:c.follow,selection:c.selection,
    startFrame:c.startFrame,endFrame:c.endFrame}
  }
-     async openReplay(deviceId:string,info=this.native.replayFreeze(),timeOffsetSeconds=Number(info.captureStartFrame)/info.sampleRate,label='系统声音 · 历史'):Promise<void>{
+  async openReplay(deviceId:string,info=this.native.replayFreeze(),timeOffsetSeconds=Number(info.captureStartFrame)/info.sampleRate,label='系统声音 · 历史',markers:ReviewMarker[]=[]):Promise<void>{
    const quality=info.quality?validateReplayQuality(info.quality,info.frames):undefined
-   await this.open({takeId:'live-history',role:'source',label,sources:[],cacheRoot:'',sampleRate:info.sampleRate,channelCount:info.channelCount,frames:info.frames,continuity:replayQualityContinuity(quality)},deviceId,info,timeOffsetSeconds)
+   await this.open({takeId:'live-history',role:'source',label,sources:[],cacheRoot:'',sampleRate:info.sampleRate,channelCount:info.channelCount,frames:info.frames,continuity:replayQualityContinuity(quality)},deviceId,info,timeOffsetSeconds,markers)
   }
-  async open(source:AnalysisSource,deviceId:string,replayInfo?:ReplayInfo,timeOffsetSeconds=0):Promise<void>{
+  async open(source:AnalysisSource,deviceId:string,replayInfo?:ReplayInfo,timeOffsetSeconds=0,replayMarkers?:ReviewMarker[]):Promise<void>{
    const operation=++this.operation
    const previous=this.current;this.current=null;this.release(previous)
    await this.closeOutput(previous)
    if(operation!==this.operation)return
    if(!replayInfo)this.native.replayRelease?.()
-   const c:Context={temporary:Boolean(replayInfo),replayInfo,readError:false,timeOffsetSeconds,deviceId,outputReady:false,nativeGeneration:'0',
+   const c:Context={temporary:Boolean(replayInfo),replayInfo,replayMarkers,readError:false,timeOffsetSeconds,deviceId,outputReady:false,nativeGeneration:'0',
     id:randomUUID(),source,analysisId:'',ready:true,generation:'1',phase:'paused',error:null,positionFrame:'0',
     desiredPlaying:false,loop:false,follow:false,selection:null,startFrame:'0',endFrame:source.frames,width:900,viewGeneration:0}
    this.current=c

@@ -53,8 +53,7 @@ async function main(){
  copy(zip,zipName)
  const sourceName=`Trace-${version}-Source.zip`
  execFileSync('git',['archive','--format=zip',`--prefix=Trace-${version}/`,'--output='+path.join(out,sourceName),commit],{cwd:root})
- const guide=version.replace(/^\d+\.\d+\.\d+-/,'')
- copy(path.join(root,`output/pdf/LeoMoon-Trace-Quick-Start-${guide}-zh-CN.pdf`),`快速上手-${guide}.pdf`)
+ copy(path.join(root,`output/pdf/LeoMoon-Trace-Quick-Start-${version}-zh-CN.pdf`),`快速上手-${version}.pdf`)
  copy(path.join(root,'docs/assets/quick-start-preview31/NotoSansSC-OFL.txt'),'PDF字体许可.txt')
  copy(path.join(root,'docs/release/security-baseline.json'),'security-baseline.json')
  copy(path.join(root,'artifacts/release/security-audit.json'),'security-audit.json')

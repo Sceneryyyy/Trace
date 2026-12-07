@@ -1,5 +1,11 @@
 # 06 · 模块接口与消息契约
 
+`markers.shortcutsConfigure {point,loop,global}` 校验并规范化快捷键，拒绝重复组合和 Trace 保留键。主进程先尝试注册新组合，成功后释放废弃组合并保存。启动时若组合被占用，`markerShortcutConflict` 提示冲突并保留对应的前台快捷键。全局动作从主进程取当前原生缓存帧或当前文件游标，结果通过 `TraceState.markerShortcutResult` 发布。
+
+`cache.configure {seconds}` 校验 1–600 秒整数，写入本地设置的 `liveCacheSeconds`，旧配置默认 60 秒。`TraceState.activeLiveCacheSeconds` 表示已启动的本轮监听容量。保存整段或选区的 `cache.save` 接受最大 600 秒的冻结来源。
+
+实时标记使用 `markers.liveAdd {sourceId,epochId,measurementEpoch,sampleRate,positionFrame}` 和 `markers.liveAnnotate {markerId,label,comment}`。前者校验当前原生缓存的身份和可冻结帧范围，后者仅更新仍在该缓存中的标记。`TraceState.liveMarkers` 发布数量、最近一枚标记及其采样率。冻结缓存的 `markers.list/save/jump/loop` 复用既有命令，以冻结快照的本地采样帧表示位置。
+
 preview.36 增加 `capture.open {}`、`capture.export {playbackId,mode,selection}`、`capture.cancel {}` 和 `capture.slice {archiveId,channel,first}`。路径由主进程对话框、受信文件投放桥或启动参数提供。读取返回当前已验证分析包的单声道有界 FFT 分页。格式和用户流程见 [96](96-TRACE-CAPTURE.md)。
 
 2026-10-18 对照 preview.35 复核：UI88 只调整 renderer 的组织和动作入口，没有增加 IPC 命令或变更下表协议/数据版本。选中详情版本不发请求，显式查看/导出才绑定该 role/regionId/exportId；设置分类共用草稿并在应用时提交。操作说明与验证见 [28](28-USER-GUIDE.md)、[89](89-FRONTEND-SIMPLIFICATION-ITERATION.md)。下方 preview.34 增量保留。

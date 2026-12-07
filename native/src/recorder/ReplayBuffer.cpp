@@ -4,9 +4,12 @@
 #include <cstring>
 #include <stdexcept>
 namespace Trace {
-ReplayBuffer::ReplayBuffer(SourceFormat format):format_(format),history_(6002){
+ReplayBuffer::ReplayBuffer(SourceFormat format,uint32_t seconds):format_(format){
  if(format.sampleRate<8000||format.sampleRate>96000||!format.channels||format.channels>2)throw std::runtime_error("INVALID_REPLAY_FORMAT");
- capacity_=uint64_t(format.sampleRate)*60;samples_.resize(static_cast<size_t>(capacity_)*format.channels);qualityFlags_.resize(static_cast<size_t>(capacity_));
+ if(seconds<1||seconds>kMaxReplaySeconds)throw std::runtime_error("INVALID_REPLAY_SECONDS");
+ capacity_=uint64_t(format.sampleRate)*seconds;samples_.resize(static_cast<size_t>(capacity_)*format.channels);qualityFlags_.resize(static_cast<size_t>(capacity_));
+ // The meter publishes every 10 ms. Keep two extra rows for boundary alignment.
+ history_.resize(static_cast<size_t>(seconds)*100+2);
 }
 void ReplayBuffer::push(const float* input,uint32_t frames,uint32_t flags){
  for(uint32_t offset=0;offset<frames;){
@@ -51,14 +54,27 @@ PcmWindow ReplayBuffer::window(uint64_t position,uint32_t before)const{
  const auto count=position-out.firstFrame,at=out.firstFrame%capacity_,head=std::min(count,capacity_-at);out.samples.resize(size_t(count)*format_.channels);
  std::copy_n(samples_.data()+size_t(at)*format_.channels,size_t(head)*format_.channels,out.samples.data());
  if(head<count)std::copy_n(samples_.data(),size_t(count-head)*format_.channels,out.samples.data()+size_t(head)*format_.channels);
- const auto first=rows_>history_.size()?rows_-history_.size():0;for(auto i=first;i<rows_;++i){const auto& p=history_[i%history_.size()];if(p.wave.frame>=out.firstFrame&&p.wave.frame<=position&&(p.wave.flags&(Gap|Missing))){out.gap=true;out.gapFrames.push_back(p.wave.frame);}}
+ // Search the logical row order even when the history ring has wrapped.
+ auto first=rows_>history_.size()?rows_-history_.size():0;
+ auto last=rows_;
+ while(first<last){
+  const auto mid=first+(last-first)/2;
+  if(history_[mid%history_.size()].wave.frame<out.firstFrame)first=mid+1;
+  else last=mid;
+ }
+ for(auto i=first;i<rows_;++i){
+  const auto& p=history_[i%history_.size()];
+  if(p.wave.frame>position)break;
+  if(p.wave.flags&(Gap|Missing)){out.gap=true;out.gapFrames.push_back(p.wave.frame);}
+ }
  return out;
 }
 PcmWindow ReplayClip::window(uint64_t position,uint32_t before)const{
  if(before>uint64_t(format.sampleRate)*5||position>frames())throw std::runtime_error("INVALID_INSTRUMENT_RANGE");
  PcmWindow out;out.format=format;out.positionFrame=position;out.firstFrame=position>before?position-before:0;const auto count=position-out.firstFrame;
  out.samples.resize(size_t(count)*format.channels);if(count)read(out.firstFrame,out.samples.data(),static_cast<uint32_t>(count));
- for(const auto& p:history)if(p.wave.frame>=originFrame+out.firstFrame&&p.wave.frame<=originFrame+position&&(p.wave.flags&(Gap|Missing))){out.gap=true;out.gapFrames.push_back(p.wave.frame-originFrame);}
+ auto row=std::lower_bound(history.begin(),history.end(),originFrame+out.firstFrame,[](const ReplayPoint& p,uint64_t f){return p.wave.frame<f;});
+ for(;row!=history.end()&&row->wave.frame<=originFrame+position;++row)if(row->wave.flags&(Gap|Missing)){out.gap=true;out.gapFrames.push_back(row->wave.frame-originFrame);}
  return out;
 }
 uint32_t ReplayClip::read(uint64_t position,float* output,uint32_t maximum)const{
@@ -73,13 +89,16 @@ ReplayView ReplayClip::view(uint64_t position,uint64_t start,uint64_t end,size_t
  auto row=std::upper_bound(history.begin(),history.end(),absolute,[](uint64_t f,const ReplayPoint& p){return f<p.meters.frame;});
  if(row!=history.begin()){result.meters=(--row)->meters;result.meters.frame-=originFrame;result.meters.loudnessFrame=result.meters.loudnessFrame>=originFrame?result.meters.loudnessFrame-originFrame:0;}
  if(!columns)return result;
- const auto loudCount=static_cast<size_t>(std::count_if(history.begin(),history.end(),[&](const ReplayPoint& p){return p.loud&&p.wave.frame>=originFrame+start&&p.wave.frame<=originFrame+end;}));
+ const auto first=std::lower_bound(history.begin(),history.end(),originFrame+start,[](const ReplayPoint& p,uint64_t f){return p.wave.frame<f;});
+ const auto last=std::upper_bound(first,history.end(),originFrame+end,[](uint64_t f,const ReplayPoint& p){return f<p.wave.frame;});
+ const auto loudCount=static_cast<size_t>(std::count_if(first,last,[](const ReplayPoint& p){return p.loud;}));
  const auto loudPoints=std::min<size_t>(600,loudCount);
  result.loudness.reserve(loudPoints);
  size_t loudIndex=0,loudEmitted=0;uint32_t loudFlags=0;
  std::vector<WavePoint> points;
- for(const auto& p:history){
-  if(p.wave.frame<originFrame+start||p.wave.frame>originFrame+end)continue;
+ points.reserve(static_cast<size_t>(last-first));
+ for(auto it=first;it!=last;++it){
+  const auto& p=*it;
   auto wave=p.wave;wave.frame-=originFrame;points.push_back(wave);
   if(p.loud&&loudPoints){
    loudFlags|=p.wave.flags;

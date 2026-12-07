@@ -89,10 +89,17 @@ Napi::Value devices(const Napi::CallbackInfo& info) {
 }
 Napi::Value start(const Napi::CallbackInfo& info) {
     return guard(info,[&]()->Napi::Value{
-        if(info.Length()!=1 || !info[0].IsString()) throw std::runtime_error("INVALID_DEVICE_ID");
+        if(info.Length()<1 || info.Length()>2 || !info[0].IsString()) throw std::runtime_error("INVALID_DEVICE_ID");
         const auto id=info[0].As<Napi::String>().Utf8Value();
         if(id.empty() || id.size()>1024 || id.find('\0') != std::string::npos) throw std::runtime_error("INVALID_DEVICE_ID");
-        engine().start(id); return format(info.Env(),engine().snapshot(10,1).format);
+        uint32_t seconds=Trace::kDefaultReplaySeconds;
+        if(info.Length()==2){
+            if(!info[1].IsNumber())throw std::runtime_error("INVALID_REPLAY_SECONDS");
+            const auto value=info[1].As<Napi::Number>().DoubleValue();
+            if(!(value>=1&&value<=Trace::kMaxReplaySeconds)||value!=static_cast<uint32_t>(value))throw std::runtime_error("INVALID_REPLAY_SECONDS");
+            seconds=static_cast<uint32_t>(value);
+        }
+        engine().start(id,seconds); return format(info.Env(),engine().snapshot(10,1).format);
     });
 }
 Napi::Value stop(const Napi::CallbackInfo& info) {

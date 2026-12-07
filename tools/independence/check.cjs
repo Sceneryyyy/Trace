@@ -13,7 +13,8 @@ function inspectImport(file,name){
  imports++
  if(name.startsWith('.')){
   const target=path.resolve(path.dirname(file),name)
-  if(!within(target,trace)&&!within(target,assets))record(path.relative(root,file)+' imports outside Trace: '+name)
+  const ownProductManifest=file===path.join(trace,'product.ts')&&target===path.join(root,'package.json')
+  if(!ownProductManifest&&!within(target,trace)&&!within(target,assets))record(path.relative(root,file)+' imports outside Trace: '+name)
  }else if(name.startsWith('@/'))record(path.relative(root,file)+' uses the removed upstream alias: '+name)
  else if(!name.startsWith('node:')&&!builtinModules.includes(name)){
   const dependency=name.startsWith('@')?name.split('/').slice(0,2).join('/'):name.split('/')[0]

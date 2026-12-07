@@ -132,7 +132,8 @@ std::vector<Device> listDevices() {
     return devices;
 }
 Engine::~Engine() { stop(true); }
-void Engine::start(const std::string& id) {
+void Engine::start(const std::string& id,uint32_t replaySeconds) {
+    if(replaySeconds<1||replaySeconds>kMaxReplaySeconds)throw std::runtime_error("INVALID_REPLAY_SECONDS");
     stop();
     queue_ = std::make_unique<Queue>();
     format_ = {}; meter_.reset();replay_.reset(); endpointBufferFrames_ = 0;
@@ -143,7 +144,7 @@ void Engine::start(const std::string& id) {
     discontinuities_ = 0; timestampErrors_ = 0; overlaps_ = 0; highWater_ = 0; resetRequest_ = 0;
     analysisEnd_ = 0; analysisBase_ = 0; measurementGap_ = false; measurementEstimated_ = false;
     ++captureEpoch_; measurementEpoch_ = 0;
-    captureThread_ = std::thread(&Engine::captureLoop, this, id);
+    captureThread_ = std::thread(&Engine::captureLoop, this, id, replaySeconds);
     std::unique_lock<std::mutex> lock(startupMutex_);
     if (!startupCondition_.wait_for(lock, std::chrono::seconds(8), [&] { return startupDone_; })) {
         lock.unlock(); stop(); throw std::runtime_error("DEVICE_START_TIMEOUT");
@@ -187,7 +188,7 @@ void Engine::reset() {
     if (!active_ || recorder_.busy()) throw std::runtime_error("INVALID_STATE");
     resetRequest_.fetch_add(1);
 }
-void Engine::captureLoop(std::string id) {
+void Engine::captureLoop(std::string id,uint32_t replaySeconds) {
     bool announced = false;
     uint32_t site = 1;
     try {
@@ -199,7 +200,7 @@ void Engine::captureLoop(std::string id) {
         auto mix = getMix(client.Get());
         format_ = parseFormat(mix.get());
         meter_ = std::make_unique<Meter>(format_.sampleRate, format_.channels);
-        replay_=std::make_unique<ReplayBuffer>(format_);
+        replay_=std::make_unique<ReplayBuffer>(format_,replaySeconds);
         meter_->setFrameSink([this](const MeterValues& m,const WavePoint& w,bool l){replay_->remember(m,w,l);});
         // A 100 ms endpoint buffer absorbs scheduling jitter; event notification still
         // wakes for new packets. There is no UI timer in the capture path.

@@ -1,6 +1,11 @@
 import type {WavEncoding} from './mediaTypes'
 import type {SourceContinuity} from './analysisService'
 import {u64} from './sessionTimeline'
+export const defaultLiveCacheSeconds=60
+export const maxLiveCacheSeconds=600
+export function validLiveCacheSeconds(value:unknown):value is number{
+ return typeof value==='number'&&Number.isInteger(value)&&value>=1&&value<=maxLiveCacheSeconds
+}
 /** Quality counts refer only to the returned frozen/saved frame range. */
 export type ReplayQuality={version:1;estimatedFrames:string;gapFrames:string;unknown:boolean}
 export function validateReplayQuality(value:unknown,frames:string):ReplayQuality{

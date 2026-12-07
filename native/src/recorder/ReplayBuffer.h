@@ -3,6 +3,8 @@
 #include <memory>
 #include <vector>
 namespace Trace {
+constexpr uint32_t kDefaultReplaySeconds = 60;
+constexpr uint32_t kMaxReplaySeconds = 600;
 struct PcmWindow {SourceFormat format;uint64_t firstFrame=0,positionFrame=0;bool gap=false;std::vector<uint64_t> gapFrames;std::vector<float> samples;};
 struct ReplayRange {uint64_t start=0,end=0;};
 struct ReplayQuality {uint64_t estimatedFrames=0,gapFrames=0;bool unknown=false;};
@@ -31,7 +33,7 @@ class ReplayBuffer {
  std::vector<ReplayPoint> history_;
  uint64_t frames_=0,rows_=0,capacity_=0;
 public:
- explicit ReplayBuffer(SourceFormat format);
+ explicit ReplayBuffer(SourceFormat format,uint32_t seconds=kDefaultReplaySeconds);
  void reset()noexcept{frames_=rows_=0;}
  void push(const float* samples,uint32_t frames,uint32_t flags=0);
  void remember(const MeterValues&,const WavePoint&,bool loud)noexcept;

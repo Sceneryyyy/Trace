@@ -1,10 +1,10 @@
 import {useState} from 'react'
 import {defaultTargetSettings,targetPresets,targetPreset,validateTargetSettings,checkTarget,type TargetSettings} from '../targetSettings'
 import type {Metric,NativeRecordSnapshot,MeterSnapshot} from '../shared'
-export function TargetSettingsForm({value,apply}:{value:TargetSettings;apply:(s:TargetSettings)=>Promise<unknown>}){
- const [draft,setDraft]=useState(()=>structuredClone(value)),[error,setError]=useState(''),[advanced,setAdvanced]=useState(false)
+export function TargetSettingsForm({value,busy,apply}:{value:TargetSettings;busy:boolean;apply:(s:TargetSettings)=>Promise<unknown>}){
+ const [draft,setDraft]=useState(()=>structuredClone(value)),[message,setMessage]=useState(''),[advanced,setAdvanced]=useState(false)
  const edit=(patch:Partial<TargetSettings>)=>setDraft({...draft,...patch,preset:'custom'})
- return <div className="settings-content target-settings">
+ return <div className="settings-content target-settings" onChange={()=>{if(message)setMessage('')}}>
   <label>启用目标<input type="checkbox" checked={draft.enabled} onChange={e=>setDraft({...draft,enabled:e.target.checked})}/></label>
   <label>目标预设<select aria-label="目标预设" value={draft.preset} onChange={e=>{setDraft(e.target.value==='custom'?{...draft,preset:'custom'}:targetPreset(e.target.value as keyof typeof targetPresets,draft.enabled));if(e.target.value==='custom')setAdvanced(true)}}><option value="custom">自定义</option>{Object.entries(targetPresets).map(([id,p])=><option key={id} value={id}>{p.name}</option>)}</select></label>
   <details className="target-advanced" open={advanced} onToggle={e=>setAdvanced(e.currentTarget.open)}><summary>自定义目标参数</summary>
@@ -16,7 +16,7 @@ export function TargetSettingsForm({value,apply}:{value:TargetSettings;apply:(s:
   </details>
   <p className="small-note">目标只用于比较，不改变音频。短于 60 秒的 LRA 不用于目标判定。M/S 事件取 10 ms 快照；I 事件表示当时累计值。</p>
   {draft.preset!=='custom'&&<p className="small-note">{targetPresets[draft.preset].revision} · 目标参考，完整标准验收单独进行。</p>}
-  {error&&<p role="status">{error}</p>}<button onClick={()=>{try{const s=validateTargetSettings(draft);void apply(s).catch(e=>setError(String(e)))}catch{setError('请检查目标范围；启用后至少选择一项。')}}}>应用目标</button><button onClick={()=>{setDraft(structuredClone(defaultTargetSettings));setAdvanced(false)}}>恢复默认</button>
+  {message&&<p role="status">{message}</p>}<button className="primary-button" disabled={busy} onClick={()=>{try{const s=validateTargetSettings(draft);setMessage('');void apply(s).then(()=>setMessage('已应用目标')).catch(e=>setMessage(String(e)))}catch{setMessage('请检查目标范围；启用后至少选择一项。')}}}>应用目标</button><button disabled={busy} onClick={()=>{setDraft(structuredClone(defaultTargetSettings));setAdvanced(false);setMessage('')}}>恢复默认</button>
  </div>
 }
 export function TargetStrip({settings,summary,current,scope,duration,configure}:{settings:TargetSettings;summary?:NativeRecordSnapshot['meters']|null;current:MeterSnapshot|null;scope:string;duration:number;configure:()=>void}){

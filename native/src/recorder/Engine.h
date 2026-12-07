@@ -51,7 +51,7 @@ class Engine {
     uint32_t endpointBufferFrames_ = 0;
     uint64_t captureEpoch_ = 0, measurementEpoch_ = 0, analysisEnd_ = 0, analysisBase_ = 0;
     bool measurementGap_ = false, measurementEstimated_ = false;
-    void captureLoop(std::string id);
+    void captureLoop(std::string id,uint32_t replaySeconds);
     void analysisLoop();
     void started(const std::string& error = {});
 public:
@@ -59,7 +59,7 @@ public:
     std::shared_ptr<const ReplayClip> freezeReplay(bool recording=false);
     void releaseReplay(){frozenReplay_.reset();}
     std::shared_ptr<const ReplayClip> frozenReplay()const;
-    void start(const std::string& deviceId);
+    void start(const std::string& deviceId,uint32_t replaySeconds=kDefaultReplaySeconds);
     void stop(bool force = false);
     void recordStart(const std::string& id, const std::filesystem::path& path, WavEncoding encoding, WavOptions options = {}, const std::filesystem::path& journal = {});
     void recordStop();

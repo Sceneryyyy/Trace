@@ -14,6 +14,14 @@
 .recording-format-info{display:flex;flex-direction:column;justify-content:center;min-height:30px;padding:0 8px;border-left:1px solid var(--border);font-size:11px;white-space:nowrap}
 .recording-settings-group{border:0;padding:0;margin:0;min-width:0}
 .recording-settings-group>.settings-content{padding:0}
+.settings-live-cache{display:grid;gap:5px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
+.settings-live-cache label{display:flex;align-items:center;gap:8px}
+.settings-live-cache input{width:7ch}
+.settings-live-cache small{color:var(--secondary)}
+.marker-shortcut-settings{display:grid;gap:8px;min-width:0;margin:14px 0 0;padding:10px 12px;border:1px solid var(--border);border-radius:4px}
+.marker-shortcut-settings label,.marker-shortcut-settings div{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.marker-shortcut-settings input:not([type=checkbox]){width:22ch}
+.marker-shortcut-settings small{color:var(--secondary)}
 .trace-app.library-layout .workspace-toolbar{padding:0 0 0 3px;gap:4px}
 .trace-app.library-layout .workspace-toolbar>select{width:118px}
 .settings-content .device-format{display:flex;flex-wrap:wrap;gap:12px;color:var(--secondary)}
@@ -33,6 +41,7 @@
 .review-chart>small{flex:1 1 100%;line-height:1.7;color:var(--secondary)}
 
 .categorized-settings .section-tabs{margin-top:-10px;margin-bottom:0;padding-top:0}
+.categorized-settings .target-settings{padding:0}
 .categorized-settings [role=tabpanel]{min-height:125px}
 .categorized-settings [role=tabpanel]>label,.target-advanced>label{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;align-items:center;color:var(--secondary);margin:12px 0}
 .categorized-settings .support-panel{margin-top:0;border-top:0;padding-top:0}

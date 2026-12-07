@@ -25,6 +25,14 @@ int main(){try{
   while(const auto count=reader.read(input.data(),kBlockFrames)){for(uint32_t f=0;f<count;f++)for(uint32_t c=0;c<channels;c++)check(input[f*channels+c]==sample(clip->originFrame+a+position+f,c),"saved PCM differs from fixed cache");position+=count;}
   check(position==b-a,"saved EOF");++cases;
  }
+ {
+  const auto dir=root/"extended";std::filesystem::create_directory(dir);
+  ReplayBuffer buffer({8000,1,32,32,4,0,true},61);
+  std::vector<float> pcm(8000*61,.125f);buffer.push(pcm.data(),static_cast<uint32_t>(pcm.size()));
+  const auto frozen=buffer.freeze();
+  const auto saved=saveReplay(*frozen,dir/"clip",dir/"journal.jsonl",WavEncoding::Float32,0,frozen->frames());
+  check(saved.frames==8000*61&&inspectWav(saved.segments.front().path).frames==saved.frames,"extended WAV cache save frame count");++cases;
+ }
  ReplayClip clip;clip.format={48000,2,32,32,8,0,true};clip.samples.resize(2051*2);
  for(size_t i=0;i<clip.samples.size();i++)clip.samples[i]=i%2?-1.25f:1.25f;
  for(const auto encoding:{WavEncoding::Pcm16,WavEncoding::Pcm24,WavEncoding::Float32}){

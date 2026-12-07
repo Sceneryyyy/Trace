@@ -20,7 +20,7 @@ std::string quote(const std::string& text){
 WavConversion saveReplay(const ReplayClip& clip,const std::filesystem::path& base,
  const std::filesystem::path& journalPath,WavEncoding encoding,uint64_t start,uint64_t end,WavOptions options){
  if(clip.format.sampleRate<8000||clip.format.sampleRate>96000||clip.format.channels<1||clip.format.channels>2||
- clip.frames()>uint64_t(clip.format.sampleRate)*60||start>=end||end>clip.frames())throw std::runtime_error("INVALID_REPLAY_SELECTION");
+ clip.frames()>uint64_t(clip.format.sampleRate)*kMaxReplaySeconds||start>=end||end>clip.frames())throw std::runtime_error("INVALID_REPLAY_SELECTION");
  const auto quality=clip.quality(start,end);
  WavWriter writer(base,clip.format.sampleRate,clip.format.channels,encoding,options);
  std::ofstream journal(journalPath,std::ios::binary|std::ios::app);
