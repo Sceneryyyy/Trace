@@ -3,7 +3,7 @@
   "recordedOn": "2026-12-08",
   "scope": "Pinned Trace engineering inputs; not an observed hardware/toolchain acceptance record",
   "product": "Trace",
-  "sourceVersion": "0.2.0",
+  "sourceVersion": "0.2.1",
   "supportedBackend": "win32-x64 WASAPI",
   "ciNode": "24.19.0",
   "dependencies": {
@@ -35,7 +35,7 @@
     "yauzl": "3.4.0",
     "yazl": "3.3.1"
   },
-  "packageLockSha256": "290644cd8760ba5e200ef06642a951068cd98d96036b96be5c6889fdb5fb3da8",
+  "packageLockSha256": "8bd056909bb38fea274262487fca233add8e487dba06a44c434506da7b02307c",
   "native": {
     "language": "C++17",
     "minimumCmake": "3.22",

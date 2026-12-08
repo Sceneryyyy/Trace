@@ -1,4 +1,5 @@
 import type {MemoryOrigin} from './replaySaveTypes'
+import {validateCacheReviewMarkers,type CacheReviewMarkers} from './cacheReviewMarkers'
 import type {ReplayQuality} from './replaySaveTypes'
 import {validateReplayQuality} from './replaySaveTypes'
 import { mkdir,lstat } from 'node:fs/promises'
@@ -16,6 +17,7 @@ export type CaptureRegion=TimelineRegion&{captureQuality?:ReplayQuality;ordinal:
 export type SessionSegment={segmentId:string;assetId:string;regionId?:string;frameCount:string;captureStartFrame:string|null;timelineStartFrame:string;regionStartFrame?:string;captureEpochId?:string;assetStartFrame?:string;timelineStartNs?:string;gapBeforeNs?:string|null;overlapBeforeNs?:string|null;sampleRate?:number;takeId?:string}
 export type SessionDocument={
  origin?:MemoryOrigin;
+ cacheReviewMarkers?:CacheReviewMarkers;
  retention?:{phase:'pending'|'verifying'|'removing'|'removed'|'kept'|'error';error:string|null};exports?:ExportRecord[];schemaVersion:2;product:'Trace';sessionId:string;name:string;createdAt:string;status:string;deviceId:string;captureEpochId:string
  preset:RecordSettings;sourceFormat:RegionFormat;captureStartFrame:string|null;captureEndFrameExclusive:string|null;frames:string;durationNs:string;error:string|null
  regions:CaptureRegion[];assets:SessionAsset[];segments:SessionSegment[];takes:Array<Record<string,unknown>>;events:Array<Record<string,unknown>>;eventSequence:number;hasDiscontinuities:boolean
@@ -52,6 +54,10 @@ export function normalizeSession(value:unknown):SessionDocument {
  if(d.exports!==undefined){if(!Array.isArray(d.exports)||d.exports.length>10000)throw Error('INVALID_EXPORT_RECORDS');for(const record of d.exports){validateExportRecord(record);if(record.delivery&&['pending','copying'].includes(record.delivery.phase)){record.delivery.phase='failed';record.delivery.error='上次另存未完成，请重新选择另存位置。'}if(!['ready','failed','cancelled'].includes(record.phase)){record.phase='failed';record.error='上次导出未完成，可以重试。'}}}
  if(d.retention){if(!['pending','verifying','removing','removed','kept','error'].includes(d.retention.phase)||(d.retention.error!==null&&typeof d.retention.error!=='string'))throw Error('INVALID_RETENTION_STATE');if(['verifying','removing'].includes(d.retention.phase))d.retention.phase='pending'}
  if(d.origin){const o=d.origin;if(o.kind!=='memory'||typeof o.sourceId!=='string'||!o.sourceId||o.sourceId.length>1024||![o.epochId,o.measurementEpoch,o.cacheOriginFrame,o.captureStartFrame,o.sourceFrames,o.startFrame,o.endFrame].every(u64)||BigInt(o.startFrame)>=BigInt(o.endFrame)||BigInt(o.endFrame)>BigInt(o.sourceFrames))throw Error('INVALID_MEMORY_ORIGIN')}
+ if(d.cacheReviewMarkers!==undefined){
+  if(!d.origin||d.regions.length!==1)throw Error('INVALID_CACHE_MARKERS')
+  d.cacheReviewMarkers=validateCacheReviewMarkers(d.cacheReviewMarkers,String(BigInt(d.origin.endFrame)-BigInt(d.origin.startFrame)))
+ }
  const timeline=new SessionTimeline(d.regions)
  d.schemaVersion=2;d.durationNs=timeline.durationNs;d.hasDiscontinuities=d.regions.length>1||Boolean(d.hasDiscontinuities)
  if(['preparing','recording','reconnecting','finalizing','processing'].includes(d.status))d.status='recoverable'

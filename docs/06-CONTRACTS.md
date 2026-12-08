@@ -87,7 +87,7 @@ type Reply = {
 | `record.chooseDirectory` / `record.capacity` | 无 | 主进程选择目录/查询容量；renderer 不提交路径 |
 | `record.start` / `record.stop` | 无 | 使用已选设备、目录及设置；起止边界由引擎确认 |
 | `record.openFolder` / `record.recover` / `retention.retry` | `{takeId}` | 打开所属目录/恢复录音/重试原件整理 |
-| `cache.save` | `{playbackId,useSelection}` | 保存当前固定缓存或选区为新录音；范围质量由原生计算 |
+| `cache.save` | `{playbackId,useSelection}` | 保存当前固定缓存或选区及范围内的标记为新录音；范围质量由原生计算 |
 | `analysis.start` / `file.open` / `export.describe` | `{takeId,role,regionId?,exportId?}` | role=source/deliverable/recovered/session/export；regionId 仅 source/recovered，export 需 exportId；路径由主进程解析 |
 | `file.close` | 无 | 关闭文件上下文，恢复原监测意图 |
 | `playback.play` / `pause` / `clearSelection` / `retryAnalysis` | `{playbackId}` | 绑定当前来源，旧播放 ID 拒绝；清选区同时清循环/独立分析 |

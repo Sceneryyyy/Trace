@@ -10,7 +10,7 @@ Audio Recorder & Analyzer
 
 录下系统声音，回到每个细节。
 
-[快速上手 PDF](output/pdf/LeoMoon-Trace-Quick-Start-0.2.0-zh-CN.pdf) · [使用说明](docs/28-USER-GUIDE.md) · [历史下载](https://github.com/Sceneryyyy/Trace/releases) · [反馈问题](https://github.com/Sceneryyyy/Trace/issues)
+[快速上手 PDF](output/pdf/LeoMoon-Trace-Quick-Start-0.2.1-zh-CN.pdf) · [使用说明](docs/28-USER-GUIDE.md) · [历史下载](https://github.com/Sceneryyyy/Trace/releases) · [反馈问题](https://github.com/Sceneryyyy/Trace/issues)
 
 </div>
 
@@ -40,7 +40,7 @@ Trace 是 LeoMoon 系列面向 **Windows 桌面**的音频录音与分析工具�
 | 能力 | 可以完成的工作 |
 | --- | --- |
 | 实时监测 | 未录音时也能观察滚动波形、电平、响度和频谱；监测与录音分别控制 |
-| 录音与缓存保存 | 录制为 WAV，或在停止后生成 MP3/AAC。实时历史默认保留 60 秒，可设置 1–600 秒，可显式保存缓存或选区 |
+| 录音与缓存保存 | 录制为 WAV，或在停止后生成 MP3/AAC。实时历史默认保留 60 秒，可设置 1–600 秒，可显式保存缓存或选区并保留标记和备注 |
 | 时间轴与回听 | 波形和响度历史共用游标；停止录音后定位回听、调整选区并循环试听，检查同一时刻的历史读数 |
 | 音频测量与可视化 | Peak、RMS、True Peak，M/S/I 响度与 LRA；频谱、2D/3D 声谱图，以及立体声声场、相关度和平衡 |
 | 时间轴标记 | 实时监听中或在文件游标处按 `M` 打点，拖出选区后按 `Shift+M` 保存循环区间。可直接在标记轨编辑，并可设置后台快捷键 |
@@ -62,14 +62,14 @@ Trace 是 LeoMoon 系列面向 **Windows 桌面**的音频录音与分析工具�
 
 ## 下载与开始使用
 
-当前源码版本是 **Trace v0.2.0**，Windows x64 包目前用于本地测试。GitHub 上可下载已发布的[历史版本](https://github.com/Sceneryyyy/Trace/releases)。
+当前源码版本是 **Trace v0.2.1**，Windows x64 包目前用于本地测试。GitHub 上可下载已发布的[历史版本](https://github.com/Sceneryyyy/Trace/releases)。
 
-1. 完整解压 `Trace-0.2.0-Windows-x64.zip`，运行 `Trace.exe`，保留同目录配套文件。
+1. 完整解压 `Trace-0.2.1-Windows-x64.zip`，运行 `Trace.exe`，保留同目录配套文件。
 2. 选择系统播放设备，在「设置与帮助 → 录音与保存」中检查录音目录和格式。播放一段声音，确认滚动波形和电平有响应。
 3. 录音停止后，从「音频文件」打开录音。按 `M` 在游标处打点，拖出选区后按 `Shift+M` 保存循环标记。点击轨道上的文字可补写备注。
 4. 需要和同事复核时，打开「报告 → 测量报告 → 录音会话」，导出含整段音频的 `.tracecapture`。单个归档及其展开内容均以 2 GiB 为上限。
 
-操作细节见 [v0.2.0 快速上手 PDF](output/pdf/LeoMoon-Trace-Quick-Start-0.2.0-zh-CN.pdf)和[使用说明](docs/28-USER-GUIDE.md)。
+操作细节见 [v0.2.1 快速上手 PDF](output/pdf/LeoMoon-Trace-Quick-Start-0.2.1-zh-CN.pdf)和[使用说明](docs/28-USER-GUIDE.md)。
 
 ## 反馈与交流
 

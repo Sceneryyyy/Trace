@@ -19,6 +19,31 @@ async function setup(native){
  const dir=await fs.mkdtemp(path.join(buildRoot,'takes-')),service=new RecordingService({recordStart(){throw Error('REC must not start')},recordStop(){throw Error('REC must not stop')},recordStatus:()=>({phase:'idle'}),...native},'unused','unused',path.join(root,'build/trace-engine/Release/trace_engine.node'),()=>{})
  await service.setDirectory(dir);service.configure({encoding:'float32',sampleRate:'source',namePrefix:'CacheTest'});return {service,dir}
 }
+const mark=(id,startFrame,endFrame=null)=>({id:`00000000-0000-4000-8000-${String(id).padStart(12,'0')}`,startFrame,endFrame,label:`Marker ${id}`,comment:'复核备注',createdAt:'2026-12-08T00:00:00.000Z'})
+test('saving a cache selection persists independent markers clipped to its audio',async()=>{
+ const native={replaySave:options=>wave(options,Number(options.endFrame)-Number(options.startFrame))}
+ const {service,dir}=await setup(native)
+ const incoming=[mark(1,'0'),mark(2,'24000'),mark(3,'72000'),mark(4,'12000','36000'),mark(5,'60000','90000'),mark(6,'0','24000')]
+ const range={startFrame:'24000',endFrame:'72000'}
+ const saved=await service.saveReplay(identity,range,incoming)
+ const copy=await service.saveReplay(identity,range,incoming)
+ const reopened=(await setup(native)).service
+ await reopened.setDirectory(dir)
+ const bindingFor=async result=>{
+  const source=await reopened.analysisSource(result.takeId,result.role)
+  const hashes=reopened.session(result.takeId).document.assets.filter(asset=>asset.role===result.role).map(asset=>asset.hash)
+  assert.equal(reopened.cacheMarkerBinding(source,['0'.repeat(64)]),undefined)
+  return reopened.cacheMarkerBinding(source,hashes)
+ }
+ const markers=[mark(2,'0'),mark(4,'0','12000'),mark(5,'36000','48000')]
+ const binding=await bindingFor(saved)
+ assert.deepEqual(await binding.list(),markers)
+ const edited={...markers[0],comment:'修改后的备注'}
+ await Promise.all([binding.save(edited),binding.save(undefined,markers[1].id)])
+ await reopened.setDirectory(dir)
+ assert.deepEqual(await (await bindingFor(saved)).list(),[edited,markers[2]])
+ assert.deepEqual(await (await bindingFor(copy)).list(),markers)
+})
 test('cache materialization creates its own origin and completes before graceful shutdown',async()=>{
  let release;const t=await setup({replaySave:options=>new Promise(resolve=>{release=async()=>resolve(await wave(options,48000))})})
  const saving=t.service.saveReplay(identity,{startFrame:'24000',endFrame:'72000'});assert.equal(t.service.busy(),true);assert.equal(t.service.activeSummary(),null)
@@ -30,9 +55,12 @@ test('cache materialization creates its own origin and completes before graceful
 })
 test('partial cache saving is retained and can use the existing recovery pipeline',async()=>{
  const t=await setup({replaySave:async options=>{await wave(options,480);throw Error('WAV_WRITE_FAILED')}})
- await assert.rejects(t.service.saveReplay(identity,{startFrame:'0',endFrame:'48000'}),/WAV_WRITE_FAILED/)
+ await assert.rejects(t.service.saveReplay(identity,{startFrame:'0',endFrame:'48000'},[mark(1,'120'),mark(2,'480'),mark(3,'240','600')]),/WAV_WRITE_FAILED/)
  const saved=t.service.summaries()[0];assert.equal(saved.status,'recoverable');assert.equal(saved.frames,'480')
  await t.service.recover(saved.id);const recovered=t.service.summaries()[0];assert.equal(recovered.status,'recovered');assert.equal(recovered.frames,'480');assert(recovered.roles.includes('recovered'))
+ const source=await t.service.analysisSource(saved.id,'recovered')
+ const hashes=t.service.session(saved.id).document.assets.filter(asset=>asset.role==='recovered').map(asset=>asset.hash)
+ assert.deepEqual(await t.service.cacheMarkerBinding(source,hashes).list(),[mark(1,'120'),mark(3,'240','480')])
 })
 test('invalid memory ranges and identities do not create a take',async()=>{
  const t=await setup({replaySave:()=>{throw Error('must not be called')}})

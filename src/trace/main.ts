@@ -489,6 +489,8 @@ async function reviewSource(playbackId:string,analysisId?:string){
  return {source:c.source,manifest:a.manifest,identity}
 }
 async function captureMarkers(source:import('./analysisService').AnalysisSource,identity:MarkerIdentity){
+ const scoped=recordings.cacheMarkerBinding(source,identity.sourceSha256)
+ if(scoped)return scoped.list()
  const embedded=captureSources.get(source.takeId)?.manifest.markers||[]
  return [...new Map([...embedded,...await markers.list(identity)].map(marker=>[marker.id,marker])).values()]
 }
@@ -501,7 +503,9 @@ async function savePlaybackMarker(id:string,marker:ReviewMarker):Promise<ReviewM
  try{
   const input=await reviewSource(id)
   if(input.source.readonlyCapture)throw Error('CAPTURE_READ_ONLY')
-  return await markers.save(input.identity,validateMarker(marker,input.source.frames))
+  const validated=validateMarker(marker,input.source.frames)
+  const scoped=recordings.cacheMarkerBinding(input.source,input.identity.sourceSha256)
+  return await (scoped?scoped.save(validated):markers.save(input.identity,validated))
  }finally{releaseReviewRetention()}
 }
 async function captureRoot(){
@@ -658,7 +662,7 @@ async function dispatch(request:Request):Promise<Reply>{
        const id=request.payload.playbackId as string,marker=request.payload.marker as ReviewMarker
        data={markers:await savePlaybackMarker(id,marker)};update({});break
       }
-      case 'markers.remove':{await holdReviewRetention();try{const input=await reviewSource(request.payload.playbackId as string);if(input.source.readonlyCapture)throw Error('CAPTURE_READ_ONLY');data={markers:await markers.save(input.identity,undefined,request.payload.markerId as string)};update({})}finally{releaseReviewRetention()}break}
+      case 'markers.remove':{await holdReviewRetention();try{const input=await reviewSource(request.payload.playbackId as string);if(input.source.readonlyCapture)throw Error('CAPTURE_READ_ONLY');const id=request.payload.markerId as string,scoped=recordings.cacheMarkerBinding(input.source,input.identity.sourceSha256);data={markers:await (scoped?scoped.save(undefined,id):markers.save(input.identity,undefined,id))};update({})}finally{releaseReviewRetention()}break}
       case 'markers.jump':case 'markers.loop':{
        const loop=request.command==='markers.loop',id=request.payload.playbackId as string
        const temporary=playback.view()?.temporary
@@ -907,7 +911,7 @@ async function dispatch(request:Request):Promise<Reply>{
         if(!recordings.directory&&!(await chooseDirectory())){data={cancelled:true};break}
         preparingCapture=true;analyses?.setRecordingBusy(true);reports?.setRecordingBusy(true);imports?.setRecordingBusy(true);references?.setRecordingBusy(true)
         try{await retention.pause();await deliveries.pause();await exporter.pauseForRecording();await analyses.pauseForRecording()
-        const saved=await recordings.saveReplay(replay.info,replay.range);memoryAnalysisTakes.add(saved.takeId);data=saved;void prepareMemoryAnalyses()}
+        const saved=await recordings.saveReplay(replay.info,replay.range,replay.markers);memoryAnalysisTakes.add(saved.takeId);data=saved;void prepareMemoryAnalyses()}
         finally{preparingCapture=false;syncRecordingState()}
         break
       }

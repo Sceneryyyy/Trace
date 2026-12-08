@@ -58,7 +58,12 @@ export class PlaybackService {
  active():boolean{return this.current!==null}
  outputActive():boolean{return Boolean(this.current?.outputReady)}
  renameTake(takeId:string,oldName:string,name:string):void{const c=this.current;if(c?.source.takeId===takeId&&c.source.label.startsWith(oldName)){c.source={...c.source,label:name+c.source.label.slice(oldName.length)};this.changed()}}
- replayForSave(id:string,selection:boolean):{info:ReplayInfo;range:{startFrame:string;endFrame:string}}{const c=this.context(id);if(!c.temporary||!c.replayInfo)throw Error('NOT_MEMORY_HISTORY');if(selection&&!c.selection)throw Error('INVALID_SELECTION');return {info:{...c.replayInfo},range:selection?{...c.selection!}:{startFrame:'0',endFrame:c.source.frames}}}
+ replayForSave(id:string,selection:boolean):{info:ReplayInfo;range:{startFrame:string;endFrame:string};markers:ReviewMarker[]}{
+  const c=this.context(id)
+  if(!c.replayInfo)throw Error('NOT_MEMORY_HISTORY')
+  if(selection&&!c.selection)throw Error('INVALID_SELECTION')
+  return {info:{...c.replayInfo},range:selection?{...c.selection!}:{startFrame:'0',endFrame:c.source.frames},markers:structuredClone(c.replayMarkers??[])}
+ }
  replayMarkerList(id:string):ReviewMarker[]|undefined{return this.context(id).replayMarkers}
  markerPosition(id:string):string{
   const c=this.context(id)

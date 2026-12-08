@@ -16,6 +16,8 @@ import {StoredSession,readSession} from './sessionStore'
 import {exportView} from './exportTypes'
 import {defaultRecordSettings,validateRecordSettings,recordingEncoding} from './recordSettings'
 import {errorCode} from './diagnostics'
+import {clipCacheMarkers,mapCacheMarker,validateCacheReviewMarkers,type CacheReviewMarkers} from './cacheReviewMarkers'
+import type {ReviewMarker} from './markerStore'
 export {defaultRecordSettings,validateRecordSettings} from './recordSettings'
 import type {SessionDocument,CaptureRegion,SessionAsset,SessionSegment} from './sessionStore'
 import {postprocessWav} from './wavPostprocess'
@@ -45,6 +47,7 @@ export class RecordingService {
  directory=''
  settings:RecordSettings={...defaultRecordSettings}
  private takes=new Map<string,StoredSession>()
+ private cacheMarkerWrites=new WeakMap<StoredSession,Promise<ReviewMarker[]>>()
  /** Directories whose manifest could not be read, keyed by absolute path. */
  private unreadable=new Map<string,{name:string;error:string|null}>()
  private active:Active|null=null
@@ -141,7 +144,7 @@ export class RecordingService {
    throw error
   }finally{a.opening=undefined}
  }
-  saveReplay(info:ReplaySaveIdentity,range:{startFrame:string;endFrame:string}):Promise<{takeId:string;role:AnalysisRole}>{
+  saveReplay(info:ReplaySaveIdentity,range:{startFrame:string;endFrame:string},markers:ReviewMarker[]=[]):Promise<{takeId:string;role:AnalysisRole}>{
   if(this.busy())throw Error('RECORDING_ACTIVE')
   if(this.closing)throw Error('APP_CLOSING')
   if(!this.directory)throw Error('DIRECTORY_REQUIRED')
@@ -149,16 +152,18 @@ export class RecordingService {
   if(typeof info.sourceId!=='string'||!info.sourceId||info.sourceId.length>1024||info.sourceId.includes('\0')||!Number.isInteger(info.sampleRate)||info.sampleRate<8000||info.sampleRate>96000||![1,2].includes(info.channelCount)||
    ![info.frames,info.originFrame,info.captureStartFrame,info.epochId,info.measurementEpoch,range.startFrame,range.endFrame].every(u64)||
    BigInt(info.frames)>BigInt(info.sampleRate)*BigInt(maxLiveCacheSeconds)||BigInt(range.endFrame)>BigInt(info.frames)||BigInt(range.startFrame)>=BigInt(range.endFrame))throw Error('INVALID_REPLAY_SELECTION')
-  const settings={...this.settings},task=Promise.resolve().then(()=>this.writeReplay(info,range,settings))
+  const checked=validateCacheReviewMarkers({version:1,items:markers},info.frames)
+  const marks:CacheReviewMarkers={version:1,items:clipCacheMarkers(checked.items,BigInt(range.startFrame),BigInt(range.endFrame))}
+  const settings={...this.settings},task=Promise.resolve().then(()=>this.writeReplay(info,range,settings,marks))
   this.cacheSaving=task;this.jobs=Promise.allSettled([this.jobs,task]).then(()=>undefined);this.changed()
   return task.finally(()=>{if(this.cacheSaving===task)this.cacheSaving=undefined;this.changed()})
  }
- private async writeReplay(info:ReplaySaveIdentity,range:{startFrame:string;endFrame:string},settings:RecordSettings):Promise<{takeId:string;role:AnalysisRole}>{
+ private async writeReplay(info:ReplaySaveIdentity,range:{startFrame:string;endFrame:string},settings:RecordSettings,cacheReviewMarkers:CacheReviewMarkers):Promise<{takeId:string;role:AnalysisRole}>{
   const id=randomUUID(),createdAt=new Date().toISOString(),name=localRecordingName(settings.namePrefix+'-缓存',new Date(createdAt)),epoch='memory:'+id
   const encoding=recordingEncoding(settings,info.sampleRate),format={sampleRate:info.sampleRate,channelCount:info.channelCount}
   const region:CaptureRegion={id,nativeId:id,ordinal:1,baseName:name,journalFile:'journal.jsonl',captureEpochId:epoch,format,frames:'0',startFrame:'0',endFrameExclusive:'0',clock:{domain:epoch,startQpc100ns:null,endQpc100ns:null,startEstimated:false,endEstimated:false},encoding,status:'preparing',error:null,estimatedFrames:'0',clippedSamples:'0'}
   const d:SessionDocument={schemaVersion:2,product:'Trace',sessionId:id,name,createdAt,status:'processing',deviceId:'memory',captureEpochId:epoch,preset:settings,sourceFormat:format,captureStartFrame:'0',captureEndFrameExclusive:'0',frames:'0',durationNs:'0',error:null,regions:[region],assets:[],segments:[],takes:[{takeId:id,measurementConfigId}],events:[],eventSequence:0,hasDiscontinuities:false,
-   origin:{kind:'memory',sourceId:info.sourceId,epochId:info.epochId,measurementEpoch:info.measurementEpoch,cacheOriginFrame:info.originFrame,captureStartFrame:info.captureStartFrame,sourceFrames:info.frames,...range}}
+   cacheReviewMarkers,origin:{kind:'memory',sourceId:info.sourceId,epochId:info.epochId,measurementEpoch:info.measurementEpoch,cacheOriginFrame:info.originFrame,captureStartFrame:info.captureStartFrame,sourceFrames:info.frames,...range}}
   const take=new StoredSession(join(this.directory,name+'-'+id.slice(0,8)),d);this.takes.set(id,take);this.changed()
   let sourceReady=false
   try{
@@ -356,6 +361,54 @@ export class RecordingService {
   await postprocessWav(take,this.ffmpeg,this.ffprobe,this.nativePath,'recovered')
   d.status='recovered';d.error='已恢复完整写入的音频帧；中断时尚未写入的尾部无法确认。';d.hasDiscontinuities=true
   await take.event('session.recovered',{unknownTail:true});await take.save();await this.finalized?.(d.sessionId)
+ }
+ cacheMarkerBinding(source:AnalysisSource,hashes:string[]){
+  const take=this.takes.get(source.takeId),d=take?.document,track=d?.cacheReviewMarkers
+  if(!take||!d?.origin||!track||BigInt(d.frames)===0n||BigInt(source.frames)===0n)return
+  let expected: (string|null)[]
+  if(source.role==='export'){
+   const output=d.exports?.find(item=>item.id===source.exportId&&item.automatic&&item.phase==='ready'&&!item.source.range&&item.source.takeId===d.sessionId)
+   if(!output?.result||output.result.mediaIdentity!==source.mediaIdentity)return
+   expected=output.result.decoded.map(file=>file.sha256)
+  }else{
+   expected=d.assets.filter(a=>a.role===source.role&&(!source.regionId||source.regionId===a.regionId)&&!['superseded','removed','removing'].includes(a.state||'')).map(a=>a.hash)
+  }
+  if(!expected.length||expected.length!==hashes.length||expected.some((hash,index)=>hash!==hashes[index]))return
+  const rate=d.sourceFormat.sampleRate
+  const planned=BigInt(d.origin.endFrame)-BigInt(d.origin.startFrame),actual=BigInt(d.frames)
+  const available=actual<planned?actual:planned
+  const activeItems=()=>actual<planned?clipCacheMarkers(d.cacheReviewMarkers!.items,0n,available):d.cacheReviewMarkers!.items
+  const toView=(item:ReviewMarker)=>mapCacheMarker(item,rate,source.sampleRate,source.frames)
+  const list=()=>activeItems().map(toView)
+  const write=async(marker?:ReviewMarker,removeId?:string)=>{
+   const prior=d.cacheReviewMarkers!,id=marker?.id??removeId
+   const items=prior.items.filter(item=>item.id!==id)
+   if(marker){
+    const old=activeItems().find(item=>item.id===marker.id),shown=old&&toView(old)
+    const mapped=mapCacheMarker(marker,source.sampleRate,rate,String(available))
+    if(old&&shown?.startFrame===marker.startFrame)mapped.startFrame=old.startFrame
+    if(old&&shown?.endFrame===marker.endFrame)mapped.endFrame=old.endFrame
+    if(mapped.endFrame!==null&&BigInt(mapped.endFrame)<=BigInt(mapped.startFrame)){
+     if(BigInt(mapped.startFrame)>=available)mapped.startFrame=String(available-1n)
+     mapped.endFrame=String(BigInt(mapped.startFrame)+1n)
+    }
+    items.push(mapped)
+   }
+   if(items.length>512)throw Error('MARKER_LIMIT')
+   items.sort((a,b)=>BigInt(a.startFrame)<BigInt(b.startFrame)?-1:BigInt(a.startFrame)>BigInt(b.startFrame)?1:a.id.localeCompare(b.id))
+   d.cacheReviewMarkers=validateCacheReviewMarkers({version:1,items},String(planned))
+   try{await take.save()}catch(error){d.cacheReviewMarkers=prior;throw error}
+   return list()
+  }
+  return {
+   list:async()=>{await this.cacheMarkerWrites.get(take)?.catch(()=>{});return list()},
+   save:(marker?:ReviewMarker,removeId?:string)=>{
+    const pending=this.cacheMarkerWrites.get(take)
+    const task=Promise.resolve(pending).catch(()=>{}).then(()=>write(marker,removeId))
+    this.cacheMarkerWrites.set(take,task)
+    return task
+   },
+  }
  }
  async analysisSource(id:string,role:AnalysisRole,regionId?:string,exportId?:string):Promise<AnalysisSource>{
   if(this.busy())throw Error('RECORDING_ACTIVE')
