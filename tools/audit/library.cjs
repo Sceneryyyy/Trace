@@ -2,7 +2,7 @@
 // IPC, files and devices. This is not Windows playback, WASAPI or disk acceptance.
 const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict'),{build}=require('esbuild'),{browserPage}=require('./browser.cjs')
 const {execFileSync}=require('node:child_process')
-const root=path.resolve(__dirname,'../..')
+const root=path.resolve(__dirname,'../..').split(path.sep).join('/')
 async function main(){
  const base=path.join(root,'artifacts/library');await fs.mkdir(base,{recursive:true});const folder=await fs.mkdtemp(path.join(base,'browser-'))
  const source=path.join(folder,'probe.tsx')

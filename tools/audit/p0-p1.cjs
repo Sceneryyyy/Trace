@@ -1,7 +1,7 @@
 // Real React controls/canvas export; explicitly simulated IPC, never audio proof.
 const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict'),{build}=require('esbuild'),{browserPage}=require('./browser.cjs')
 async function main(){
- const root=path.resolve(__dirname,'../..'),base=path.join(root,'artifacts/p0-p1-ui');await fs.mkdir(base,{recursive:true});const folder=await fs.mkdtemp(path.join(base,'run-'))
+ const root=path.resolve(__dirname,'../..').split(path.sep).join('/'),base=path.join(root,'artifacts/p0-p1-ui');await fs.mkdir(base,{recursive:true});const folder=await fs.mkdtemp(path.join(base,'run-'))
  const entry=path.join(folder,'probe.tsx'),svg='<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="620"><rect width="1000" height="620" fill="#123"/><text x="20" y="40" fill="white">TRACE simulated UI fixture, not audio proof</text></svg>'
  await fs.writeFile(entry,`
  import React,{useState} from 'react';import {createRoot} from 'react-dom/client';

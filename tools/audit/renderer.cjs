@@ -2,7 +2,7 @@
 // validates UI interactions and creates honest documentation illustrations;
 // it is not a Windows/Electron/device or metering acceptance test.
 const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict'),{build}=require('esbuild'),{browserPage}=require('./browser.cjs')
-const root=path.resolve(__dirname,'../..')
+const root=path.resolve(__dirname,'../..').split(path.sep).join('/')
 async function main(){
  const base=path.join(root,'artifacts/release-cloud');await fs.mkdir(base,{recursive:true});const folder=await fs.mkdtemp(path.join(base,'renderer-'))
  const source=path.join(folder,'probe.tsx')
@@ -60,7 +60,7 @@ async function main(){
    }
    await c.evaluate("document.querySelector('[data-theme-choice="+theme+"]').click()")
    if(theme==='ocean')await shot('themes')
-   await c.evaluate("document.querySelector('.trace-modal .primary-button').click()");await c.wait("!document.querySelector('[role=dialog]')")
+   await c.evaluate("document.querySelector('.categorized-settings > .primary-button').click()");await c.wait("!document.querySelector('[role=dialog]')")
    assert.equal(await c.evaluate('window.__savedTheme()'),theme)
    assert.equal(await c.evaluate("document.querySelector('[data-instrument=loudness]').innerText"),values)
    report.checks.push('Theme entry/preview/apply: '+theme)

@@ -6,7 +6,9 @@
 
 [CI #58](https://github.com/Sceneryyyy/Trace/actions/runs/47775636333) 的 Portable 和 Windows 两条任务都在 `check:security` 因已记录的完整 npm 审计告警失败。Windows 在此之前通过了 19 项原生测试。更新 `cross-spawn` 7.1.2、`@electron/asar` 4.3.4、`glob` 14.0.8 和 `temp` 使用的 `rimraf` 6.1.4。当前锁文件的完整和生产 npm 审计均为 0，继续由原有门禁验证。产品版本仍为 0.2.0。
 
-本地从锁文件重新安装并通过安全门禁、类型检查、独立工程检查、便携测试和 Windows 打包、审计、启动与重启检查。新的本地运行目录为 `dist-trace/0.2.0-ci58-fix/win-unpacked/`。随后由 `recorder/dev` 的推送验证 GitHub Actions，实机及发布验收继续跟踪。
+本地从锁文件重新安装并通过安全门禁、类型检查、独立工程检查、便携测试和 Windows 打包、审计、启动与重启检查。新的本地运行目录为 `dist-trace/0.2.0-ci58-fix/win-unpacked/`。
+
+[CI #59](https://github.com/Sceneryyyy/Trace/actions/runs/47983043584) 的 Windows 通过，Portable 已通过 npm 门禁、原生检查和响度比对，随后主题测试误点隐藏的「应用目标」。已将测试定位到可见的全局「应用设置」，同时修复浏览器测试数据的 Windows 路径。Renderer、录音库、工作台、P0/P1 浏览器测试在本地均通过，后续以 GitHub 同提交验证为准。实机及发布验收继续跟踪。
 
 ## v0.2.0 · 产品版本基线（2026-12-07）
 
