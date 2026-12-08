@@ -1,6 +1,12 @@
 # 13 · 当前交接
 
-更新：2026-12-07。后续 agent 先读本页和 [07](07-BACKLOG.md)，其余按任务读取 [文档索引](README.md)；不要遍历归档或整份验证 JSON。源码根为本 checkout，规则见 [AGENTS.md](../AGENTS.md)。
+更新：2026-12-08。后续 agent 先读本页和 [07](07-BACKLOG.md)，其余按任务读取 [文档索引](README.md)；不要遍历归档或整份验证 JSON。源码根为本 checkout，规则见 [AGENTS.md](../AGENTS.md)。
+
+## v0.2.0 · CI #58 依赖修复（2026-12-08）
+
+[CI #58](https://github.com/Sceneryyyy/Trace/actions/runs/47775636333) 的 Portable 和 Windows 两条任务都在 `check:security` 因已记录的完整 npm 审计告警失败。Windows 在此之前通过了 19 项原生测试。更新 `cross-spawn` 7.1.2、`@electron/asar` 4.3.4、`glob` 14.0.8 和 `temp` 使用的 `rimraf` 6.1.4。当前锁文件的完整和生产 npm 审计均为 0，继续由原有门禁验证。产品版本仍为 0.2.0。
+
+本地从锁文件重新安装并通过安全门禁、类型检查、独立工程检查、便携测试和 Windows 打包、审计、启动与重启检查。新的本地运行目录为 `dist-trace/0.2.0-ci58-fix/win-unpacked/`。随后由 `recorder/dev` 的推送验证 GitHub Actions，实机及发布验收继续跟踪。
 
 ## v0.2.0 · 产品版本基线（2026-12-07）
 

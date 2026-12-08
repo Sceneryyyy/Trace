@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
-  "checkedAt": "2026-12-07T07:22:21Z",
-  "packageLockSha256": "23dfa027bfb7870f2b494018fba1ef25f1bde6b41af80e66592c3afbd4911725",
+  "checkedAt": "2026-12-08T03:58:11Z",
+  "packageLockSha256": "290644cd8760ba5e200ef06642a951068cd98d96036b96be5c6889fdb5fb3da8",
   "releaseReady": false,
-  "npmDependencyGateReady": false,
+  "npmDependencyGateReady": true,
   "allDependencies": {
     "info": 0,
     "low": 0,
-    "moderate": 10,
-    "high": 1,
+    "moderate": 0,
+    "high": 0,
     "critical": 0,
-    "total": 11
+    "total": 0
   },
   "npmProductionDependencies": {
     "info": 0,
@@ -21,9 +21,9 @@
     "total": 0
   },
   "scope": "Full npm advisory gate plus pinned Trace-source-codec provenance. Codec/Microsoft component security, licensing and physical release acceptance remain separate.",
-  "inventorySource": "Trace 0.2.0 exact lockfile, with dependency versions unchanged from preview.37. Local registry audits include build dependencies; the full npm audit blocks a release candidate.",
+  "inventorySource": "Trace CI #58 remediation. Full and production registry audits passed on the new lockfile.",
   "directToolchain": {
-    "@electron/asar": "3.4.1",
+    "@electron/asar": "4.3.4",
     "@types/node": "24.12.0",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -45,11 +45,16 @@
     "yazl": "3.3.1"
   },
   "overrides": {
+    "@electron/asar": "$@electron/asar",
     "@electron/get": "5.1.0",
-    "cross-spawn@7": "7.1.0",
+    "cross-spawn@7": "7.1.2",
     "fast-uri@3": "3.1.9",
+    "glob@14": "14.0.8",
     "minimatch@9 - 10": "11.0.10",
     "tar@7": "8.0.2",
+    "temp@0.9.4": {
+      "rimraf": "6.1.4"
+    },
     "undici@6": "6.29.1",
     "undici@7": "7.30.1",
     "undici@8": "8.12.2"
@@ -57,17 +62,16 @@
   "auditCommands": [
     {
       "command": "npm audit --json",
-      "exitCode": 1,
-      "reportSha256": "c5b1fcbe9f71650587b69f883bf793cc1d81b2e70b1a9f01389d1ba2ba25693b"
+      "exitCode": 0,
+      "reportSha256": "3f3d8b93cfb62dfa4155138557af8038854c747a6ff930a3f563e6dc49bc6c52"
     },
     {
       "command": "npm audit --omit=dev --json",
       "exitCode": 0,
-      "reportSha256": "a473eb2423e72a5cdbd2f13020a49b92096c30a37dc6f97901c2c2f0fa27944b"
+      "reportSha256": "3f3d8b93cfb62dfa4155138557af8038854c747a6ff930a3f563e6dc49bc6c52"
     }
   ],
   "pending": [
-    "Resolve the current full npm audit findings before release; production-only audit reports zero.",
     "FFmpeg 9.0.2/LAME 3.100 component advisory/security review; npm zero does not establish this scope",
     "Pinned Microsoft compiler/static CRT/SDK and packaged VC runtime advisory and licensing review; source inventory and system-library classification are recorded separately"
   ],

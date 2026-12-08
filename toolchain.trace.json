@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "recordedOn": "2026-12-04",
+  "recordedOn": "2026-12-08",
   "scope": "Pinned Trace engineering inputs; not an observed hardware/toolchain acceptance record",
   "product": "Trace",
-  "sourceVersion": "0.1.0-preview.37",
+  "sourceVersion": "0.2.0",
   "supportedBackend": "win32-x64 WASAPI",
   "ciNode": "24.19.0",
   "dependencies": {
@@ -14,7 +14,7 @@
     "react-dom": "19.2.4"
   },
   "devDependencies": {
-    "@electron/asar": "3.4.1",
+    "@electron/asar": "4.3.4",
     "@types/node": "24.12.0",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -35,7 +35,7 @@
     "yauzl": "3.4.0",
     "yazl": "3.3.1"
   },
-  "packageLockSha256": "9c5a46f569ecbad3f6696e733f7cac47d6c8a259197d0ab4c4f73d6336d89a7f",
+  "packageLockSha256": "290644cd8760ba5e200ef06642a951068cd98d96036b96be5c6889fdb5fb3da8",
   "native": {
     "language": "C++17",
     "minimumCmake": "3.22",
@@ -58,11 +58,16 @@
   "historicalMachineSnapshot": "toolchain.m0.json",
   "validation": "docs/89-FRONTEND-SIMPLIFICATION-ITERATION.md",
   "overrides": {
+    "@electron/asar": "$@electron/asar",
     "@electron/get": "5.1.0",
-    "cross-spawn@7": "7.1.0",
+    "cross-spawn@7": "7.1.2",
     "fast-uri@3": "3.1.9",
+    "glob@14": "14.0.8",
     "minimatch@9 - 10": "11.0.10",
     "tar@7": "8.0.2",
+    "temp@0.9.4": {
+      "rimraf": "6.1.4"
+    },
     "undici@6": "6.29.1",
     "undici@7": "7.30.1",
     "undici@8": "8.12.2"
