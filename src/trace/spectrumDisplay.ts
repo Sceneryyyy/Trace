@@ -10,21 +10,25 @@ export function smoothSpectrum(powers:Float64Array,fraction:number):Float64Array
  return result
 }
 /** Keep per-pixel peaks in dense regions; interpolate linear power only where
- * no FFT bin lands on a pixel. Empty screen columns are not audio silence.
+ * no FFT bin lands on a pixel. Below the first positive bin, ease from a
+ * zero-power display anchor at 0 Hz. The log axis clips that anchor.
  * This display projection never mutates or substitutes for measurement arrays. */
-export function spectrumPixels(powers:Float64Array,binHz:number,lo:number,hi:number,width:number,options:SpectrumDisplayOptions):Array<{frequency:number;decibels:number}>{
+export function spectrumPixels(powers:Float64Array,binHz:number,lo:number,hi:number,width:number,options:SpectrumDisplayOptions):Array<{frequency:number;decibels:number|null}>{
  if(![binHz,lo,hi,width,options.tilt].every(Number.isFinite)||binHz<=0||lo<=0||hi<=lo||width<1||Math.abs(options.tilt)>6)throw Error('INVALID_SPECTRUM_DISPLAY')
  const n=Math.min(4096,Math.ceil(width)),values=smoothSpectrum(powers,options.smoothing),peaks=new Float64Array(n).fill(-Infinity),occupied=new Uint8Array(n)
  for(let bin=1;bin<values.length;bin++){const f=bin*binHz;if(f<lo||f>hi)continue;const x=Math.min(n-1,Math.floor(Math.log(f/lo)/Math.log(hi/lo)*n)),db=values[bin]>0?10*Math.log10(values[bin])+options.tilt*Math.log2(f/1000):-Infinity;peaks[x]=Math.max(peaks[x],db);occupied[x]=1}
+ const lastFrequency=(values.length-1)*binHz
  return Array.from(peaks,(decibels,x)=>{
   const frequency=lo*(hi/lo)**((x+.5)/n)
-  if(!occupied[x]){
-   const bin=frequency/binHz,a=Math.floor(bin),b=Math.ceil(bin)
-   if(a>=1&&b<values.length){
-    const power=values[a]+(values[b]-values[a])*(bin-a)
-    decibels=power>0?10*Math.log10(power)+options.tilt*Math.log2(frequency/1000):-Infinity
-   }
+  if(occupied[x])return {frequency:Math.max(binHz,Math.min(lastFrequency,frequency)),decibels}
+  if(frequency>lastFrequency)return {frequency,decibels:null}
+  if(frequency<binHz){
+   const ratio=frequency/binHz
+   const power=values[1]*ratio*ratio*(3-2*ratio)
+   return {frequency,decibels:power>0?10*Math.log10(power)+options.tilt*Math.log2(frequency/1000):-Infinity}
   }
-  return {frequency,decibels}
+  const bin=Math.min(values.length-1,frequency/binHz),a=Math.floor(bin),b=Math.min(a+1,values.length-1)
+  const power=values[a]+(values[b]-values[a])*(bin-a)
+  return {frequency,decibels:power>0?10*Math.log10(power)+options.tilt*Math.log2(frequency/1000):-Infinity}
  })
 }

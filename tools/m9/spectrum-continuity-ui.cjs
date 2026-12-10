@@ -21,9 +21,9 @@ const report={status:'running',kind:'Actual Electron canvas with native FFT of s
 const wait=async(fn,label)=>{for(const start=Date.now();Date.now()-start<30000;){if(await fn())return;await delay(40)}throw Error('Timeout '+label)}
 const pass=text=>{report.checks.push(text);console.log('PASS',text)}
 async function main(){
- session=await launch(require('electron'),folder,{userData,recordDirectory:takes,args:[path.join(root,'out-trace/main/index.js')],bounds:{x:20,y:20,width:1280,height:800}})
+ session=await launch(process.env.TRACE_PACKAGE_EXE||require('electron'),folder,{userData,recordDirectory:takes,args:process.env.TRACE_PACKAGE_EXE?[]:[path.join(root,'out-trace/main/index.js')],bounds:{x:20,y:20,width:1280,height:800}})
  const c=session.cdp
- await c.evaluate(`window.__snapshot=null;window.addEventListener('message',e=>{if(e.data?.type==='trace-meter-stream-v1')window.__snapshot=e.data.snapshot});
+ await c.evaluate(`window.__snapshot=null;window.trace.onSnapshot(s=>{window.__snapshot=s});
  const proto=CanvasRenderingContext2D.prototype,begin=proto.beginPath,move=proto.moveTo,line=proto.lineTo,stroke=proto.stroke;
  proto.beginPath=function(){this.__path=[];return begin.call(this)};
  proto.moveTo=function(x,y){this.__path?.push([x,y]);return move.call(this,x,y)};
@@ -49,6 +49,18 @@ async function main(){
  const before=await hover();assert(before.includes((bin*48000/16384).toFixed(1)+' Hz'));assert(before.includes((10*Math.log10(raw)).toFixed(1)))
  await configure({smoothing:6,tilt:3});await delay(150);assert.equal(await hover(),before)
  report.hover=before;pass('Hover still reports the original FFT bin and level after display smoothing/tilt changes')
+ await configure({fftSize:2048,smoothing:0,tilt:0})
+ await wait(()=>c.evaluate('window.__snapshot?.instruments?.data?.binHz===23.4375'),'FFT 2048 at 48 kHz')
+ await delay(200)
+ const boundary=await c.evaluate(`(()=>{const r=document.querySelector('.spectrum-instrument canvas').getBoundingClientRect(),firstBinX=44+Math.log(23.4375/20)/Math.log(1000)*(r.width-56);return {transition:window.__curve.filter(([x])=>x<firstBinX),floor:r.height-29}})()`)
+ assert(boundary.transition.length>2,JSON.stringify(boundary))
+ assert(Math.abs(boundary.transition[0][0]-44)<1)
+ assert(boundary.transition.every(([,y],i,points)=>y<boundary.floor-10&&(!i||y<points[i-1][1])),JSON.stringify(boundary))
+ await c.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:rect.x+44+Math.log(21/20)/Math.log(1000)*(rect.w-56),y:rect.y+rect.h*.5})
+ await wait(()=>c.evaluate("document.querySelector('.spectrum-instrument .analysis-readout').textContent.includes('低频显示插值 · 首个正频点 23.44 Hz')"),'below first bin readout')
+ await c.screenshot(path.join(folder,'spectrum-first-bin.png'))
+ report.boundary=boundary
+ pass('FFT 2048 eases from the visible left edge to 23.44 Hz and identifies the display interpolation')
  for(const asset of fixture.document.assets)assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(fixture.folder,asset.relativePath))).digest('hex'),asset.hash)
  pass('Source PCM hashes remain unchanged');report.status='pass'
 }

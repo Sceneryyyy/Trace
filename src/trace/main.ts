@@ -662,9 +662,24 @@ async function dispatch(request:Request):Promise<Reply>{
        const id=request.payload.playbackId as string,marker=request.payload.marker as ReviewMarker
        data={markers:await savePlaybackMarker(id,marker)};update({});break
       }
-      case 'markers.remove':{await holdReviewRetention();try{const input=await reviewSource(request.payload.playbackId as string);if(input.source.readonlyCapture)throw Error('CAPTURE_READ_ONLY');const id=request.payload.markerId as string,scoped=recordings.cacheMarkerBinding(input.source,input.identity.sourceSha256);data={markers:await (scoped?scoped.save(undefined,id):markers.save(input.identity,undefined,id))};update({})}finally{releaseReviewRetention()}break}
+      case 'markers.remove':{
+       const playbackId=request.payload.playbackId as string,markerId=request.payload.markerId as string
+       if(playback.view()?.temporary){
+        if(recordings.busy())throw Error('RECORDING_ACTIVE')
+        data={markers:playback.removeReplayMarker(playbackId,markerId)};update({});break
+       }
+       await holdReviewRetention()
+       try{
+        const input=await reviewSource(playbackId)
+        if(input.source.readonlyCapture)throw Error('CAPTURE_READ_ONLY')
+        const scoped=recordings.cacheMarkerBinding(input.source,input.identity.sourceSha256)
+        data={markers:await (scoped?scoped.save(undefined,markerId):markers.save(input.identity,undefined,markerId))};update({})
+       }finally{releaseReviewRetention()}
+       break
+      }
       case 'markers.jump':case 'markers.loop':{
        const loop=request.command==='markers.loop',id=request.payload.playbackId as string
+       const audition=loop||request.payload.play===true
        const temporary=playback.view()?.temporary
        if(!temporary)await holdReviewRetention()
        try{
@@ -680,12 +695,14 @@ async function dispatch(request:Request):Promise<Reply>{
         try{
          if(marker.endFrame)playback.selection(id,marker.startFrame,marker.endFrame,loop)
          else playback.clearSelection(id)
-         playback.seek(id,marker.startFrame,false)
-         if(!loop)resumeInput()
+         // Older point markers can sit at the exclusive end. Playback needs a sample.
+         const startFrame=audition&&marker.startFrame===file.totalFrames?String(BigInt(file.totalFrames)-1n):marker.startFrame
+         playback.seek(id,startFrame,false)
+         if(!audition)resumeInput()
          await updateReferenceSelection()
-         if(loop){engine.stop();update({active:false,error:null});await playback.play(id)}
+         if(audition){engine.stop();update({active:false,error:null});await playback.play(id)}
          publishInspectionSample()
-        }catch(error){if(loop)resumeInput();throw error}
+        }catch(error){if(audition)resumeInput();throw error}
        }finally{if(!temporary)releaseReviewRetention()}
        break
       }
@@ -873,7 +890,7 @@ async function dispatch(request:Request):Promise<Reply>{
       case 'view.inspect':await inspectHistory(request.payload);break
       case 'view.live':
         if(playback.active())await closeInspection()
-        if(!recordings.busy()&&!state.active&&state.deviceId){update({monitoringRequested:true});startDevice(state.deviceId)}
+        else resumeInput()
         break
       case 'live.replay':{
         if(playback.active())throw Error('INSPECTION_ACTIVE')
@@ -907,12 +924,24 @@ async function dispatch(request:Request):Promise<Reply>{
         break
       case 'cache.save':{
         if(recordings.busy())throw Error('RECORDING_ACTIVE')
-        const replay=playback.replayForSave(request.payload.playbackId as string,request.payload.useSelection as boolean)
-        if(!recordings.directory&&!(await chooseDirectory())){data={cancelled:true};break}
-        preparingCapture=true;analyses?.setRecordingBusy(true);reports?.setRecordingBusy(true);imports?.setRecordingBusy(true);references?.setRecordingBusy(true)
-        try{await retention.pause();await deliveries.pause();await exporter.pauseForRecording();await analyses.pauseForRecording()
-        const saved=await recordings.saveReplay(replay.info,replay.range,replay.markers);memoryAnalysisTakes.add(saved.takeId);data=saved;void prepareMemoryAnalyses()}
-        finally{preparingCapture=false;syncRecordingState()}
+        const deviceId=request.payload.deviceId
+        if(deviceId!==undefined){
+          if(playback.active())throw Error('INSPECTION_ACTIVE')
+          if(deviceId!==state.deviceId||engine.snapshot(5,1).sourceId!==deviceId)throw Error('REPLAY_EMPTY')
+        }
+        const liveClip=deviceId===undefined?undefined:engine.replayFreeze()
+        try{
+          if(liveClip&&liveClip.sourceId!==deviceId)throw Error('REPLAY_EMPTY')
+          const replay=liveClip?{info:liveClip,range:{startFrame:'0',endFrame:liveClip.frames},markers:liveMarkers.freeze(liveClip)}:
+            playback.replayForSave(request.payload.playbackId as string,request.payload.useSelection as boolean)
+          if(!recordings.directory&&!(await chooseDirectory())){data={cancelled:true};break}
+          preparingCapture=true;analyses?.setRecordingBusy(true);reports?.setRecordingBusy(true);imports?.setRecordingBusy(true);references?.setRecordingBusy(true)
+          try{
+            await retention.pause();await deliveries.pause();await exporter.pauseForRecording();await analyses.pauseForRecording()
+            const saved=await recordings.saveReplay(replay.info,replay.range,replay.markers)
+            memoryAnalysisTakes.add(saved.takeId);data=saved;void prepareMemoryAnalyses()
+          }finally{preparingCapture=false;syncRecordingState()}
+        }finally{if(liveClip)engine.replayRelease?.()}
         break
       }
       case 'record.start':

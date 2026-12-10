@@ -40,7 +40,12 @@ export function SpectrumPanel({packet,settings,change}:{packet?:InstrumentPacket
    c.save();c.beginPath();c.rect(l,t,w,h);c.clip()
    if(data)for(const [values,enabled,color,dash] of [[data.peakHold,settings.showPeakHold,tk['curve-hold'],[3,3]],[data.current,settings.showCurrent,tk['curve-current'],[]],[data.average,settings.showAverage,tk['curve-average'],[6,3]]] as const){
     if(!enabled)continue;c.strokeStyle=color;c.lineWidth=1.25;c.setLineDash([...dash]);c.beginPath();let started=false
-    for(const point of spectrumPixels(values,data.binHz,lo,hi,w,settings)){const py=y(Math.max(settings.minDecibels,point.decibels));if(started)c.lineTo(x(point.frequency),py);else c.moveTo(x(point.frequency),py);started=true}c.stroke()
+    for(const point of spectrumPixels(values,data.binHz,lo,hi,w,settings)){
+     if(point.decibels===null){started=false;continue}
+     const py=y(Math.max(settings.minDecibels,point.decibels))
+     if(started)c.lineTo(x(point.frequency),py);else c.moveTo(x(point.frequency),py)
+     started=true
+    }c.stroke()
    }c.restore()
   };paintRef.current=paint;paint()
  },[data,settings,lo,hi,theme])
@@ -55,8 +60,9 @@ export function SpectrumPanel({packet,settings,change}:{packet?:InstrumentPacket
    else{const span=d.settings.maxDecibels-d.settings.minDecibels,top=Math.max(-180+span,Math.min(24,d.settings.maxDecibels+dy*span));change({...settings,minDecibels:top-span,maxDecibels:top})}return
   }
   if(!data||!data.current.length)return;const ratio=Math.max(0,Math.min(1,(e.clientX-rect.left-44)/Math.max(1,rect.width-56))),f=lo*Math.pow(hi/lo,ratio),bin=Math.max(0,Math.min(data.current.length-1,Math.round(f/data.binHz)))
-  if(bin<0)return
   const now=Date.now();if(now-hoverAt.current<60)return;hoverAt.current=now
+  if(f<data.binHz){setHover('低频显示插值 · 首个正频点 '+data.binHz.toFixed(2)+' Hz');return}
+  if(f>(data.current.length-1)*data.binHz){setHover('超出 FFT 频点范围');return}
   setHover((bin*data.binHz).toFixed(1)+' Hz · 当前 '+reading(data.current[bin])+' · 平均 '+reading(data.average[bin])+' dBFS · 原始频点')
  }
  return <div className="spectrum-instrument" ref={box} data-instrument-frame={data?.positionFrame}>

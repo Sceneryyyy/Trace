@@ -22,7 +22,7 @@ export function useOperationNotice(state:TraceState){
  const notice:Notice|null=state.currentRecord?null:output?exportNotice(output):take?recordNotice(take):recoveries?{key:'recovery:'+state.recordDirectory,message:'发现 '+recoveries+' 条可恢复录音',ready:false,recovery:true}:state.deviceId&&!state.recordDirectory?{key:'setup',message:state.recordDirectoryError?'上次保存目录不可用，请重新选择':'先选择保存目录，随后可直接录音',ready:false,setup:true}:null
  const key=notice?.key,ready=notice?.ready
  useEffect(()=>{if(!key||!ready)return;const timer=setTimeout(()=>setDismissed(key),9000);return()=>clearTimeout(timer)},[key,ready])
- return {notice:notice&&notice.key!==dismissed?notice:null,trackExport:setJob,trackSavedRecord:setRecord,dismiss:()=>{if(key)setDismissed(key)}}
+ return {notice:notice&&notice.key!==dismissed?notice:null,trackExport:setJob,trackSavedRecord:(id:string)=>{setJob(null);setRecord(id)},dismiss:()=>{if(key)setDismissed(key)}}
 }
 export function OperationNotice({notice,busy,open,folder,retry,close}:{notice:Notice;busy:boolean;open:()=>void;folder:()=>void;retry:()=>void;close:()=>void}):React.JSX.Element{
  return <aside className={'operation-notice '+(notice.failed?'notice-error':'')} role="status">

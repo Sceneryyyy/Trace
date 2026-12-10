@@ -1,5 +1,7 @@
 # 76 · Trace Windows 发布验收清单
 
+2026-12-10 本地交付为 Trace v0.3.7。Windows x64 候选包已通过本地构建、包审计、启动／重启和 Windows 工作台回归。用户确认真实长录音、听感和设备复验通过，具体设备矩阵及录音参数未随此次确认记录。源码标签、包身份与验证见 [13](13-HANDOFF.md)。候选包未签名，公开分发相关门禁仍见下表。后续各段保留历史候选的验证范围。
+
 2026-10-28 当前交付：preview.35 / IT1 小范围内测包已从 `3cbb4ce` 独立重建并核验，见 [95](95-INTERNAL-TEST-1.md)。它不是完整发布候选放行；下文 10 月 18 日关于 preview.31 候选与旧 PDF 的说明保留其历史身份。
 
 2026-10-18 更新。本清单维护当前发布门禁；已生成的私有工程候选仍为 preview.31（`2aee519`），当前源码 preview.35 尚未生成新候选；历史 preview.30 / InternalTest-r3 保持原交付身份。支持范围先限定 Windows x64、单/双声道。macOS 单列 [70](70-MACOS-PORT-PLAN.md)。候选附件内清单为生成时的阶段快照，最终提交/CI/门禁状态见 [13](13-HANDOFF.md) 与 [81](81-SELF-BUILT-FFMPEG.md)；独立化证据见 [79](79-TRACE-INDEPENDENT-PROJECT.md)，先前云端记录见 [75](archive/iterations/75-CLOUD-RELEASE-PREPARATION.md)。

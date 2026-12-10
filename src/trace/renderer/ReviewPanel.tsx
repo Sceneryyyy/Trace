@@ -2,13 +2,13 @@ import {useEffect,useRef,useState} from 'react'
 import type {ReviewMarker} from '../markerStore'
 import type {Command,PlaybackView} from '../shared'
 import {userError} from '../userErrors'
-export function ReviewPanel({file,recording,request,onNavigate,mode='both',hidden=false}:{file?:PlaybackView|null;recording:boolean;request:(name:Command,payload?:Record<string,unknown>)=>Promise<unknown>;onNavigate:()=>void;mode?:'markers'|'chart'|'both';hidden?:boolean}){
+export function ReviewPanel({file,recording,request,onNavigate,active=true,mode='both',hidden=false}:{file?:PlaybackView|null;recording:boolean;request:(name:Command,payload?:Record<string,unknown>)=>Promise<unknown>;onNavigate:()=>void;active?:boolean;mode?:'markers'|'chart'|'both';hidden?:boolean}){
  const [markers,setMarkers]=useState<ReviewMarker[]>([]),[label,setLabel]=useState(''),[comment,setComment]=useState(''),[editing,setEditing]=useState<ReviewMarker|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  const [chartKind,setChartKind]=useState<'spectrum'|'spectrogram'>('spectrum'),[chartFormat,setChartFormat]=useState<'svg'|'png'>('svg')
  const source=useRef(file?.id),generation=useRef(0);if(source.current!==file?.id){source.current=file?.id;generation.current++}
- useEffect(()=>{setLabel('');setComment('')},[file?.id])
+ useEffect(()=>{setLabel('');setComment('');setMarkers([]);setEditing(null);setError('')},[file?.id])
  const ready=Boolean(file&&!file.temporary&&file.analysisPhase==='ready'&&!recording)
- useEffect(()=>{let valid=true;setMarkers([]);setEditing(null);setError('');if(ready&&file)request('markers.list',{playbackId:file.id}).then(v=>{if(valid)setMarkers((v as {markers:ReviewMarker[]}).markers)}).catch(e=>{if(valid)setError(userError(e))});return()=>{valid=false}},[file?.id,file?.analysisPhase,ready])
+ useEffect(()=>{if(!active||!ready||!file)return;let valid=true;request('markers.list',{playbackId:file.id}).then(v=>{if(valid)setMarkers((v as {markers:ReviewMarker[]}).markers)}).catch(e=>{if(valid)setError(userError(e))});return()=>{valid=false}},[active,file?.id,ready,request])
  const action=async(name:Command,payload:Record<string,unknown>)=>{const token=generation.current;setBusy(true);setError('');try{const v=await request(name,payload) as {markers?:ReviewMarker[]};if(token!==generation.current)return; if(v.markers)setMarkers(v.markers);if(name==='markers.jump'||name==='markers.loop')onNavigate();return v} catch(e){if(token===generation.current)setError(userError(e));throw e}finally{setBusy(false)}}
  const save=()=>{if(!file)return;const token=generation.current;const marker:ReviewMarker=editing?{...editing,label,comment}:{id:crypto.randomUUID(),startFrame:file.selection?.startFrame||file.positionFrame,endFrame:file.selection?.endFrame||null,label,comment,createdAt:new Date().toISOString()};void action('markers.save',{playbackId:file.id,marker}).then(()=>{if(token===generation.current){setEditing(null);setLabel('');setComment('')}}).catch(()=>{})}
  const chart=async(format:'svg'|'png',kind:'spectrum'|'spectrogram'='spectrum')=>{

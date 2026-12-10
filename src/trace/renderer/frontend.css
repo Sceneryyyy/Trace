@@ -1,4 +1,24 @@
 /* UI88: all colours continue to use the shared instrument theme tokens. */
+.workbench-body{display:flex;flex:1 1 0;min-width:0;min-height:0;container-type:inline-size}
+.workbench-nav{display:flex;flex:0 0 60px;flex-direction:column;gap:4px;padding:7px 5px;background:var(--chrome-bg);border-right:1px solid var(--border)}
+.workbench-nav button{display:grid;place-items:center;align-content:center;gap:3px;min-height:46px;padding:3px;font-size:11px;color:var(--secondary);background:transparent;border-color:transparent}
+.workbench-nav button[aria-current=page]{color:var(--accent);border-color:var(--accent-border);background:var(--accent-bg)}
+.workbench-nav svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.workbench-analysis,.workbench-instruments{display:flex;flex:1 1 0;flex-direction:column;min-width:0;min-height:0}
+.workbench-file-empty{flex:1;min-width:0;padding:20px;background:var(--panel)}
+.workbench-file-empty>h2{margin:0;font-size:15px}.workbench-file-empty>p{margin:8px 0;font-size:12px;color:var(--secondary)}
+.workbench-report{flex:1 1 0;min-width:0;min-height:0;overflow:auto;padding:0 14px 14px;background:var(--panel)}
+.workbench-report>header{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);background:var(--panel)}
+.workbench-report>header>div{min-width:0}.workbench-report>header h2{margin:0 0 3px;font-size:15px}
+.workbench-report>header small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--secondary)}
+.workbench-report>header button{flex-shrink:0}.workbench-report .report-panel{padding-inline:0}
+.live-badge.capture-fault{color:var(--attention);border-color:var(--attention)}
+.live-badge.capture-fault i{background:currentColor}
+@container(max-width:1080px){
+ .trace-app.library-layout .workbench-heading .file-sourcebar{padding-inline:8px;gap:4px}
+ .context-settings .device-summary{min-width:100px;max-width:155px}
+ .trace-app.library-layout .workspace-toolbar>select{width:104px}
+}
 .action-menu{position:fixed;z-index:90;width:210px;max-height:calc(100vh - 8px);overflow:auto;display:flex;flex-direction:column;gap:3px;padding:5px;background:var(--panel);border:1px solid var(--control-border-strong);border-radius:5px;box-shadow:0 8px 24px var(--shadow-soft)}
 .action-menu button{min-height:34px;flex-shrink:0;justify-content:flex-start;text-align:left;font-size:12px;border-color:transparent;background:transparent;padding:6px 10px}
 .action-menu .danger-action{color:var(--attention);border-top-color:var(--border)}

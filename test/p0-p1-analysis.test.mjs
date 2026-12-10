@@ -59,11 +59,29 @@ test('sparse display interpolates power while measured zero bins, silence and de
  assert(m.spectrumPixels(new Float64Array(8193),binHz,20,20000,744,{smoothing:0,tilt:0}).every(p=>p.decibels===-Infinity))
  assert.deepEqual(p,before)
 })
-test('a sub-bin viewport remains drawable without extrapolating beyond supported positive bins',()=>{
+test('a sub-bin viewport remains drawable and the curve ends at the last valid bin',()=>{
  const powers=new Float64Array(257).fill(.01)
  const narrow=m.spectrumPixels(powers,100,120,121,100,{smoothing:0,tilt:0});assert(narrow.every(p=>Math.abs(p.decibels+20)<1e-10))
- for(const [lo,hi] of [[1,10],[26000,27000]])assert(m.spectrumPixels(powers,100,lo,hi,100,{smoothing:0,tilt:0}).every(p=>p.decibels===-Infinity))
+ assert(m.spectrumPixels(powers,100,26000,27000,100,{smoothing:0,tilt:0}).every(p=>p.decibels===null))
+ assert(m.spectrumPixels(Float64Array.of(1),100,1,10,100,{smoothing:0,tilt:0}).every(p=>p.decibels===null))
  const tilted=m.spectrumPixels(powers,100,120,121,100,{smoothing:0,tilt:3});assert(tilted.every(p=>Math.abs(p.decibels-(-20+3*Math.log2(p.frequency/1000)))<1e-10))
+})
+
+test('a 20 Hz plot with FFT 2048 eases from zero power into the first positive bin without reading DC',()=>{
+ for(const rate of [44100,48000,96000])for(const width of [80,744,1600]){
+  const binHz=rate/2048,powers=new Float64Array(1025).fill(.001)
+  for(const level of [-30,-Infinity]){
+   const pixels=m.spectrumPixels(powers,binHz,20,20000,width,{smoothing:0,tilt:0})
+   if(width>=744)assert(pixels.some(p=>p.frequency<binHz))
+   for(const point of pixels){
+    if(point.frequency>=binHz||level===-Infinity){assert.equal(point.decibels,level);continue}
+    const ratio=point.frequency/binHz
+    assert(Math.abs(point.decibels-(-30+10*Math.log10(ratio*ratio*(3-2*ratio))))<1e-10)
+   }
+   powers.fill(0)
+   powers[0]=1
+  }
+ }
 })
 
 test('matching attenuates both sources conservatively and refuses silence, gaps and incompatible engines',()=>{
@@ -114,6 +132,10 @@ test('higher overview levels survive memory and disk pressure so hot wide views 
 test('SVG charts escape labels and embed axes, quality and provenance; spectrogram PNG retains masks',async()=>{
  const data={sampleRate:8000,channelCount:1,positionFrame:'1024',binHz:8000/512,current:new Float64Array(257).fill(.01),average:new Float64Array(257).fill(.01),peakHold:new Float64Array(257).fill(.02)},metadata={version:1,product:'Trace',sourceLabel:'<script>alert(1)</script>',sourceSha256:['f'.repeat(64)],sampleRate:8000,channelCount:1,positionFrame:'1024',measurementConfigId:'real-config-test',quality:'simulated UI fixture, not device evidence',settings:{...m.defaultInstrumentSettings,fftSize:512},createdAt:'2026-10-11T00:00:00Z'}
  const svg=m.spectrumSvg(data,metadata);assert(svg.includes('&lt;script&gt;'));assert(!svg.includes('<script>'));assert(svg.includes('real-config-test'));assert(svg.includes('周期 Hann'));assert(svg.includes('Δf'));assert(svg.includes('非 PSD'))
+ const belowFirst=m.spectrumSvg({...data,sampleRate:48000,binHz:48000/512},{...metadata,sampleRate:48000})
+ const firstXs=[...belowFirst.matchAll(/<polyline points="([\d.]+),/g)].map(match=>Number(match[1]))
+ assert(firstXs.length>0&&firstXs.every(x=>Math.abs(x-65)<1))
+ assert(belowFirst.includes('首个正频点以下为显示插值'))
  const view={width:4,height:4,decibels:new Float32Array(16).fill(-24),status:Uint8Array.from([2,6,1,2]),coverage:Float32Array.from([1,.5,0,1]),sampleRate:8000,fftSize:512,startFrame:'0',endFrame:'8000',minFrequency:20,maxFrequency:4000},settings={fftSize:512,minDecibels:-100,maxDecibels:6,palette:'trace'}
  const image=await m.spectrogramSvg(view,metadata,settings);const embedded=Buffer.from(image.match(/base64,([A-Za-z0-9+/=]+)/)[1],'base64');assert(embedded.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])));assert.equal(embedded.readUInt32BE(16),4);assert.equal(embedded.readUInt32BE(20),4);assert(image.includes('斜纹为缺口'));assert(image.includes('url(#amplitude-scale)'));assert(image.includes(metadata.createdAt))
 })

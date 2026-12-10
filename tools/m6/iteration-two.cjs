@@ -17,7 +17,7 @@ async function start(){const packaged=process.env.TRACE_PACKAGE_EXE;session=awai
 async function input(c,selector,value){await c.evaluate('(()=>{const e=document.querySelector('+JSON.stringify(selector)+');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,'+JSON.stringify(value)+');e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}))})()');await delay(80)}
 async function select(c,selector,value){await c.evaluate('(()=>{const e=document.querySelector('+JSON.stringify(selector)+');e.value='+JSON.stringify(value)+';e.dispatchEvent(new Event("change",{bubbles:true}))})()');await delay(80)}
 async function main(){
- let c=await start();await c.click('[data-open-files]');await wait(()=>c.evaluate('document.querySelectorAll(".library-take").length===50'),'page size')
+ let c=await start();await c.click('#workbench-file');await wait(()=>c.evaluate('document.querySelectorAll(".library-take").length===50'),'page size')
  assert.equal(await c.evaluate('document.querySelectorAll(".take-details[open]").length'),0);pass('61 recordings are initially compact and paginated')
  await input(c,'[aria-label="搜索音频文件"]','Test_01');assert.equal(await c.evaluate('document.querySelectorAll(".library-take").length'),1)
  await select(c,'[aria-label="文件状态筛选"]','ready');assert.equal(await c.evaluate('document.querySelectorAll(".library-take").length'),0)

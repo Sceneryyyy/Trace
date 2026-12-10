@@ -15,8 +15,12 @@ export function spectrumSvg(data:NativeInstrumentResult,metadata:ChartMetadata):
  body+=`<text x="65" y="74" font-size="11">图表生成 ${xml(metadata.createdAt)}${metadata.memory?' · LIVE 原点帧 '+xml(metadata.memory.originFrame):''}</text>`
  for(const f of [20,50,100,200,500,1000,2000,5000,10000,20000,40000])if(f>=lo&&f<=hi)body+=`<path d="M${x(f)} ${t}V${b}" stroke="#30404c"/><text x="${x(f)}" y="547" text-anchor="middle" font-size="11">${f}</text>`
  for(let d=Math.ceil(s.minDecibels/12)*12;d<=s.maxDecibels;d+=12)body+=`<path d="M${l} ${y(d)}H${r}" stroke="#30404c"/><text x="55" y="${y(d)+4}" text-anchor="end" font-size="11">${d}</text>`
- for(const [powers,visible,color]of [[data.current,s.showCurrent,'#49ddb6'],[data.average,s.showAverage,'#63c4fa'],[data.peakHold,s.showPeakHold,'#f1bd62']]as const){if(!visible)continue;const points=spectrumPixels(powers,data.binHz,lo,hi,r-l,s).map(p=>`${x(p.frequency).toFixed(2)},${Math.max(t,Math.min(b,y(Math.max(s.minDecibels,p.decibels)))).toFixed(2)}`).join(' ');body+=`<polyline points="${points}" fill="none" stroke="${color}" stroke-width="1.3"/>`}
- body+=`<text x="${(l+r)/2}" y="575" text-anchor="middle" font-size="12">频率 Hz · 幅度 dBFS · 像素峰值（非 PSD）</text><text x="65" y="601" font-size="11">FFT ${s.fftSize} · 周期 Hann · Δf ${data.binHz.toFixed(3)} Hz · 窗 ${(s.fftSize/data.sampleRate*1000).toFixed(2)} ms · 平滑 ${s.smoothing?'1/'+s.smoothing+' oct':'关闭'} · 倾斜 ${s.tilt} dB/oct @ 1 kHz</text></g>`
+ for(const [powers,visible,color]of [[data.current,s.showCurrent,'#49ddb6'],[data.average,s.showAverage,'#63c4fa'],[data.peakHold,s.showPeakHold,'#f1bd62']]as const){
+  if(!visible)continue
+  const points=spectrumPixels(powers,data.binHz,lo,hi,r-l,s).flatMap(p=>p.decibels===null?[]:[`${x(p.frequency).toFixed(2)},${Math.max(t,Math.min(b,y(Math.max(s.minDecibels,p.decibels)))).toFixed(2)}`]).join(' ')
+  if(points)body+=`<polyline points="${points}" fill="none" stroke="${color}" stroke-width="1.3"/>`
+ }
+ body+=`<text x="${(l+r)/2}" y="575" text-anchor="middle" font-size="12">频率 Hz · 幅度 dBFS · 像素峰值（非 PSD）${lo<data.binHz?' · 首个正频点以下为显示插值':''}</text><text x="65" y="601" font-size="11">FFT ${s.fftSize} · 周期 Hann · Δf ${data.binHz.toFixed(3)} Hz · 窗 ${(s.fftSize/data.sampleRate*1000).toFixed(2)} ms · 平滑 ${s.smoothing?'1/'+s.smoothing+' oct':'关闭'} · 倾斜 ${s.tilt} dB/oct @ 1 kHz</text></g>`
  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><metadata>${xml(JSON.stringify(metadata))}</metadata>${body}</svg>`
 }
 /** Raster is embedded in the SVG; peaks, mixed quality and axes remain explicit. */

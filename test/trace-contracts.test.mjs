@@ -41,6 +41,13 @@ test('request identity and state revision are validated', () => {
   for (const requestId of ['', 1, 'x'.repeat(101)]) assert.throws(() => validateRequest({ ...request(), requestId }))
   assert.throws(() => validateRequest({ ...request(), protocolVersion: 2 }))
 })
+test('marker jump accepts explicit playback while other marker commands reject the flag', () => {
+  const payload = { markerId:'17ee5c90-88b7-47f1-975c-34467da0a8ed', playbackId:'file-1' }
+  for (const play of [true, false]) assert.equal(validateRequest(request('markers.jump', {...payload, play})).payload.play, play)
+  assert.doesNotThrow(() => validateRequest(request('markers.jump', payload)))
+  assert.throws(() => validateRequest(request('markers.jump', {...payload, play:'true'})), /INVALID_REVIEW_REQUEST/)
+  for (const command of ['markers.remove', 'markers.loop']) assert.throws(() => validateRequest(request(command, {...payload, play:true})), /INVALID_REVIEW_REQUEST/)
+})
 test('extra, missing, and non-plain payloads cannot cross the boundary', () => {
   assert.throws(() => validateRequest(request('live.start', {})))
   assert.throws(() => validateRequest(request('live.start', {deviceId:'device\0suffix'})))

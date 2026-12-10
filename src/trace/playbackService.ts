@@ -82,6 +82,11 @@ export class PlaybackService {
   next.sort((a,b)=>BigInt(a.startFrame)<BigInt(b.startFrame)?-1:BigInt(a.startFrame)>BigInt(b.startFrame)?1:0)
   return c.replayMarkers=next
  }
+ removeReplayMarker(id:string,markerId:string):ReviewMarker[]{
+  const c=this.context(id)
+  if(!c.replayMarkers)throw Error('NOT_MEMORY_HISTORY')
+  return c.replayMarkers=c.replayMarkers.filter(marker=>marker.id!==markerId)
+ }
  setOutputDevice(id:string):void{if(this.current&&!this.current.outputReady){this.current.deviceId=id;this.changed()}}
  view():PlaybackView|null{
   const c=this.current;if(!c)return null

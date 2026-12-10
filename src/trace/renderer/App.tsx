@@ -20,7 +20,7 @@ import {recordingLabel} from '../recordSettings'
 import {defaultDisplaySettings} from '../displaySettings'
 import {defaultLiveCacheSeconds} from '../replaySaveTypes'
 import {defaultTargetSettings} from '../targetSettings'
-import {ReportPanel} from './ReportPanel'
+import {ReportPanel,type ReportSection} from './ReportPanel'
 import {CaptureAnalysisPanel} from './CapturePanel'
 import {ReferencePanel} from './ReferencePanel'
 import {DisplaySettingsForm,type SettingsSection} from './DisplaySettingsForm'
@@ -48,11 +48,28 @@ export default function App(): React.JSX.Element {
   const {notice,trackExport,trackSavedRecord,dismiss:dismissNotice}=useOperationNotice(state)
   const [dismissedRecovery,setDismissedRecovery]=useState(false)
   const [libraryOpen,setLibraryOpen]=useState(false),[libraryAttention,setLibraryAttention]=useState(0),[libraryPending,setLibraryPending]=useState(false),[libraryError,setLibraryError]=useState(''),[copied,setCopied]=useState(false)
+  const [browsingFiles,setBrowsingFiles]=useState(false)
+  const hasLocalAudio=Boolean(state.playback&&!state.playback.temporary)
+  const fileLanding=browsingFiles&&!hasLocalAudio
   const [libraryNarrow,setLibraryNarrow]=useState(()=>window.matchMedia('(max-width:1399px)').matches)
   const libraryPlayback=useRef<LibraryPlayback|null>(null),libraryPanel=useRef<HTMLElement|null>(null)
-  const showLibrary=useCallback((attention=false)=>{if(attention)setLibraryAttention(n=>n+1);setLibraryOpen(true)},[])
+  const showLibrary=useCallback((attention=false)=>{
+    const source=current.current.playback
+    if(!source||source.temporary)setBrowsingFiles(true)
+    if(attention)setLibraryAttention(n=>n+1)
+    setLibraryOpen(true)
+  },[])
+  useEffect(()=>{if(hasLocalAudio)setBrowsingFiles(false)},[hasLocalAudio])
   useEffect(()=>{const media=window.matchMedia('(max-width:1399px)'),change=()=>setLibraryNarrow(media.matches);media.addEventListener('change',change);return()=>media.removeEventListener('change',change)},[])
-  useEffect(()=>{if(!libraryOpen)return;const trigger=document.activeElement as HTMLElement|null;libraryPanel.current?.querySelector<HTMLInputElement>('input')?.focus();return()=>{if(trigger?.isConnected)trigger.focus()}},[libraryOpen])
+  useEffect(()=>{
+    if(!libraryOpen)return
+    const trigger=document.activeElement as HTMLElement|null
+    const panel=libraryPanel.current
+    panel?.querySelector<HTMLInputElement>('input')?.focus()
+    return()=>{
+      if(trigger?.isConnected&&(document.activeElement===document.body||panel?.contains(document.activeElement)))trigger.focus()
+    }
+  },[libraryOpen])
   const [devices, setDevices] = useState<Device[]>([])
   const [presentation]=useState(()=>new HistoryPresentation())
   const [busy, setBusy] = useState(false),busyRef=useRef(false)
@@ -62,14 +79,26 @@ export default function App(): React.JSX.Element {
   const gain=displayDraft.gain??state.displaySettings?.waveGain??4,seconds=displayDraft.seconds??state.windowSeconds
   const [selectionMode,setSelectionMode]=useState(false)
   const refreshingLibrary=useRef(false)
-  const [modal,setModal]=useState<'device'|'settings'|'export'|'reports'|'capture'|null>(null)
+  const [modal,setModal]=useState<'device'|'settings'|'export'|'capture'|null>(null)
+  const [reportOpen,setReportOpen]=useState(false),[reportVisited,setReportVisited]=useState(false)
+  const [reportSection,setReportSection]=useState<ReportSection>('report')
   const [initialSettingsSection,setInitialSettingsSection]=useState<SettingsSection>('display')
   // The display dialog previews themes locally; closing it without applying falls back to the saved theme.
   // Until the first state arrives the startup theme from the URL stays in effect (no default-theme flash).
   useEffect(()=>{if(modal!=='settings'&&state.instrumentTheme)applyTheme(state.instrumentTheme)},[state.instrumentTheme,modal])
   useEffect(()=>{if(libraryOpen&&libraryNarrow&&!modal&&!libraryPanel.current?.contains(document.activeElement))libraryPanel.current?.querySelector<HTMLInputElement>('input')?.focus()},[libraryOpen,libraryNarrow,modal])
-  const [reportInitialSection,setReportInitialSection]=useState<'report'|'markers'>('report')
-  const openReports=(section:'report'|'markers'='report')=>{setReportInitialSection(section);setModal('reports')}
+  const openReports=(section?:ReportSection)=>{
+    if(section)setReportSection(section)
+    setLibraryOpen(false);setReportVisited(true);setReportOpen(true)
+    requestAnimationFrame(()=>document.getElementById('workbench-report-title')?.focus({preventScroll:true}))
+  }
+  const closeReports=()=>{
+    setReportOpen(false)
+    requestAnimationFrame(()=>{
+      const source=current.current.playback
+      document.getElementById(browsingFiles||source&&!source.temporary?'workbench-file':'workbench-live')?.focus({preventScroll:true})
+    })
+  }
   const [exportSource,setExportSource]=useState<ExportSource|null>(null)
   const [exportDescription,setExportDescription]=useState<ExportDescription|null>(null),[exportInfoError,setExportInfoError]=useState('')
   const [draft,setDraft]=useState<RecordSettings>({encoding:'pcm24',sampleRate:'source',namePrefix:'Trace'})
@@ -87,14 +116,15 @@ export default function App(): React.JSX.Element {
   },[presentation])
   useEffect(()=>{
     if(!state.captureOpenedId)return
-    setLibraryOpen(false);setModal(state.capturePreview?'capture':null)
+    setLibraryOpen(false);setReportOpen(false);setModal(state.capturePreview?'capture':null)
+    if(state.capturePreview)setBrowsingFiles(true)
   },[state.captureOpenedId])
   const command=useCallback((name: Command, payload: Record<string, unknown> = {},valid?:()=>boolean): Promise<unknown> => {
     if(!valid&&['record.start','record.chooseDirectory','devices.select','file.open','file.close','view.live','live.replay','reference.activate','reference.set','reference.clear','playback.play','playback.pause','playback.seek','library.remove','imports.remove','imports.relocate','imports.prepare','library.clearCache','imports.clearCache'].includes(name))libraryPlayback.current?.cancel()
     const independent=['markers.list','capture.export','capture.cancel','capture.slice','app.exportDiagnostics','app.feedback','app.rendererFault','app.reloadUI','imports.refresh','imports.cancel','report.get','report.cancel','preferences.retry','library.storage','export.describe','app.diagnostics'].includes(name)
     const execute=async()=>{
       if(valid&&!valid())return
-      const foreground=!independent&&!['playback.seek','view.inspect','library.refresh','workspace.configure','instrument.configure','spectrogram.configure'].includes(name)
+      const foreground=!independent&&!['playback.seek','playback.window','view.inspect','library.refresh','workspace.configure','instrument.configure','spectrogram.configure'].includes(name)
       if(foreground){busyRef.current=true;setBusy(true)}
       try {
         for (let attempt = 0; attempt < 2; attempt++) {
@@ -117,7 +147,7 @@ export default function App(): React.JSX.Element {
   },[accept])
   if(!libraryPlayback.current)libraryPlayback.current=new LibraryPlayback(()=>current.current,command,setLibraryPending,error=>{setLibraryError(userError(error));setMessage(userError(error))})
   useEffect(()=>()=>libraryPlayback.current?.cancel(),[])
-  const openLibrarySource=useCallback((source:ExportSource,play:boolean)=>{setLibraryError('');latest.current.delete('window');latest.current.delete('inspect');latest.current.delete('seek');setWindowDraft(null);presentation.cancel();void libraryPlayback.current!.activate(source,play)},[presentation])
+  const openLibrarySource=useCallback((source:ExportSource,play:boolean)=>{setReportOpen(false);setLibraryError('');latest.current.delete('window');latest.current.delete('inspect');latest.current.delete('seek');setWindowDraft(null);presentation.cancel();void libraryPlayback.current!.activate(source,play)},[presentation])
   useEffect(()=>{if(modal==='settings')void command('record.capacity').catch(()=>{})},[modal,state.recordDirectory,state.deviceId,command])
   useEffect(()=>{
     if(modal!=='export'||!exportSource)return
@@ -175,60 +205,69 @@ export default function App(): React.JSX.Element {
     queueLatest('window','playback.window',payload)
   },[queueLatest])
   const navigateTag=useCallback(()=>{latest.current.delete('window');latest.current.delete('inspect');latest.current.delete('seek');setWindowDraft(null);presentation.cancel()},[presentation])
+  const reportRequest=useCallback((name:Command,payload?:Record<string,unknown>)=>{
+    if(['report.jump','report.markerJump','markers.jump','markers.loop'].includes(name))navigateTag()
+    return command(name,payload)
+  },[command,navigateTag])
   const run = useCallback((name: Command, payload?: Record<string, unknown>): void => {
     if(name==='playback.window'&&payload){changeWindow(payload);return}
-    if(['reference.activate','file.open','file.close','view.live','playback.seek','playback.follow'].includes(name)){latest.current.delete('window');setWindowDraft(null)}
-    if(['reference.activate','file.open','file.close','view.live','record.start','playback.retryAnalysis','playback.clearSelection'].includes(name)){latest.current.delete('inspect');latest.current.delete('seek');presentation.cancel()}
+    if(['reference.activate','file.open','file.close','view.live','record.start','playback.seek','playback.follow'].includes(name)){latest.current.delete('window');setWindowDraft(null)}
+    if(['reference.activate','file.open','file.close','view.live','record.start','playback.seek','playback.retryAnalysis','playback.clearSelection'].includes(name)){latest.current.delete('inspect');latest.current.delete('seek');presentation.cancel()}
      if(name==='view.live')setRecordWindow({mode:'follow',start:'0',end:'0'})
      command(name, payload).catch(() => {})
   },[changeWindow,command,presentation])
+  useEffect(()=>{
+    const source=current.current.playback
+    if(fileLanding&&source?.temporary&&source.outputReady)run('playback.pause',{playbackId:source.id})
+  },[fileLanding,state.playback?.outputReady,run])
   useEffect(()=>{
     if(!libraryOpen)return
     const refresh=()=>{void command('imports.refresh').catch(()=>{});if(!current.current.currentRecord&&!refreshingLibrary.current){refreshingLibrary.current=true;void command('library.refresh').catch(()=>{}).finally(()=>{refreshingLibrary.current=false})}}
     refresh();const timer=setInterval(refresh,5000);window.addEventListener('focus',refresh)
     return()=>{clearInterval(timer);window.removeEventListener('focus',refresh)}
   },[libraryOpen,command])
-  async function saveCache():Promise<void>{
+  async function saveCache(source:{deviceId:string}|{playbackId:string;useSelection:boolean}):Promise<void>{
     latest.current.delete('inspect');latest.current.delete('seek');presentation.cancel()
     try{
-      if(!current.current.playback)await command('live.replay')
-      const file=current.current.playback;if(!file?.temporary)return
-      const result=await command('cache.save',{playbackId:file.id,useSelection:Boolean(file.selection)}) as {takeId?:string}|null
+      const result=await command('cache.save',source) as {takeId?:string}|null
       if(result?.takeId)trackSavedRecord(result.takeId)
     }catch{}
   }
   const togglePlayback=useCallback(():void=>{
     const s=current.current,f=s.playback
-    if(s.currentRecord)return
-    if(!f&&Number(presentation.snapshot?.diagnostics.replayFrames||0)<=0)return
-    if(f)run(f.outputReady?'playback.pause':'playback.play',{playbackId:f.id})
-    else void command('live.replay').then(()=>command('playback.play',{playbackId:current.current.playback!.id})).catch(()=>{})
-  },[command,presentation,run])
+    if(!f||s.currentRecord)return
+    run(f.outputReady?'playback.pause':'playback.play',{playbackId:f.id})
+  },[run])
   useEffect(()=>{
     const key=(event:KeyboardEvent)=>{
       const target=event.target as HTMLElement
       if(event.defaultPrevented||document.querySelector('[role="dialog"]:not(.library-panel)'))return
-      if(event.code!=='Escape'&&(target?.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(target?.tagName)||Boolean(target?.closest('.library-panel,.instrument-content')&&['BUTTON','SUMMARY'].includes(target.tagName))))return
-      const file=current.current.playback
+      if(event.code!=='Escape'&&(target?.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(target?.tagName)||Boolean(target?.closest('.library-panel,.instrument-content,.workbench-nav,.workbench-report')&&['BUTTON','SUMMARY'].includes(target.tagName))))return
+      const file=fileLanding?null:current.current.playback
       if(busyRef.current&&event.code!=='Escape')return
+      if(reportOpen&&event.code!=='Escape'&&event.code!=='KeyR')return
       if(event.ctrlKey&&!event.altKey&&!event.metaKey&&event.code==='KeyD'){
         event.preventDefault();if(file?.selection)run('playback.clearSelection',{playbackId:file.id});return
       }
       if(event.ctrlKey||event.altKey||event.metaKey||event.repeat)return
-      if(event.code==='Space'&&!current.current.currentRecord){event.preventDefault();togglePlayback();return}
+      if(event.code==='Space'&&file&&!current.current.currentRecord){
+        if(target?.closest('button,summary,a[href],[role="button"],[role="tab"],[role="menuitem"],[role="checkbox"],[role="radio"]'))return
+        event.preventDefault();togglePlayback();return
+      }
       if(file&&(event.code==='PageUp'||event.code==='PageDown')){
         event.preventDefault();const next=panRange(BigInt(file.startFrame),BigInt(file.endFrame),BigInt(file.totalFrames),event.code==='PageUp'?-1:1)
         changeWindow({playbackId:file.id,startFrame:next.start,endFrame:next.end,pixelWidth:900});return
       }
       if(event.code==='KeyR'&&!current.current.currentRecord&&Boolean(current.current.deviceId)){event.preventDefault();run('record.start')}
       else if(event.code==='Escape'&&current.current.currentRecord){event.preventDefault();run('record.stop')}
+      else if(event.code==='Escape'&&reportOpen){event.preventDefault();closeReports();return}
       if(file&&!current.current.currentRecord){
         if(event.code==='Home'||event.code==='End'){event.preventDefault();run('playback.seek',{playbackId:file.id,positionFrame:event.code==='End'?file.totalFrames:'0',resume:false})}
         else if(event.code==='Escape'){event.preventDefault();run('playback.pause',{playbackId:file.id})}
       }
     }
     window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)
-  },[run,togglePlayback,changeWindow])
+  },[run,togglePlayback,changeWindow,reportOpen,fileLanding,browsingFiles])
 
   const file=state.playback&&windowDraft?.id===state.playback.id?{...state.playback,startFrame:windowDraft.startFrame,endFrame:windowDraft.endFrame,follow:false}:state.playback
   const markerKeys={shortcuts:state.markerShortcuts,globalActive:state.markerShortcuts?.global&&!state.markerShortcutConflict,shortcutResult:state.markerShortcutResult}
@@ -250,9 +289,24 @@ export default function App(): React.JSX.Element {
   const operationError=message&&!(libraryOpen&&libraryError)&&!(fileError&&message.includes(fileError))&&!(captureError&&message.includes(captureError))?userError(message):''
   const feedbackFile=file&&fileError!==file.error?{...file,error:fileError}:file
   const snapshotFailure=state.error?.startsWith('RECORD_SNAPSHOT_FAILED:')
+  const viewName=reportOpen?'report':hasLocalAudio||fileLanding?'file':'live'
+  const viewingLabel=file&&!fileLanding?`${file.temporary?'实时缓存':'文件'} · ${file.label}`:'选择一个音频文件以查看测量报告'
+  const captureStatus=finalizing?'正在完成录音':isRecording?(state.currentRecord?.phase==='reconnecting'?'REC · 重连中':'REC'):captureError?'采集故障':state.active?'采集中':file?.outputReady?'回听 · 采集暂停':'待机'
+  const showLive=()=>{
+    libraryPlayback.current?.cancel()
+    setBrowsingFiles(false)
+    setReportOpen(false)
+    setLibraryOpen(false)
+    if(hasLocalAudio)run('view.live')
+  }
+  const showFiles=()=>{
+    if(reportOpen&&hasLocalAudio){closeReports();return}
+    setReportOpen(false)
+    showLibrary()
+  }
   const multiRegion=(state.currentRecord?.regionCount||0)>1
   const history=Boolean(file?.temporary)
-  const isVisible=useCallback(()=>current.current.windowVisible!==false,[])
+  const isVisible=useCallback(()=>current.current.windowVisible!==false&&!reportOpen&&!fileLanding,[reportOpen,fileLanding])
   const inspectAt=useCallback((source:MeterSnapshot|null,positionFrame:string,selectionEndFrame?:string):void=>{
     if(!source)return
     if(source.sourceKind==='file'){
@@ -298,7 +352,7 @@ export default function App(): React.JSX.Element {
     <header className="topbar">
       <BrandLockup/>
       <div className="top-status">
-        <span className={'live-badge '+(isRecording?'is-rec':state.active?'is-live':'')}><i />{isRecording?'REC':state.active?'采集中':'待机'}</span>
+        <span className={'live-badge '+(isRecording?'is-rec':captureError?'capture-fault':state.active?'is-live':'')} role="status"><i />{captureStatus}</span>
         <button type="button" className="header-settings" aria-label="设置与帮助" title="设置与帮助" aria-haspopup="dialog" onClick={()=>openSettings('display')}>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M10 3h4l.6 2.7 1.3.8 2.6-.9 2 3.5-2 1.9v2l2 1.9-2 3.5-2.6-.9-1.3.8L14 21h-4l-.6-2.7-1.3-.8-2.6.9-2-3.5 2-1.9v-2l-2-1.9 2-3.5 2.6.9 1.3-.8z"/>
@@ -307,44 +361,74 @@ export default function App(): React.JSX.Element {
         </button>
       </div>
     </header>
-    {state.captureProgress&&modal!=='reports'&&<div className="error-banner" role="status"><span>{state.captureProgress}</span><button onClick={()=>run('capture.cancel')}>取消</button></div>}
+    {state.captureProgress&&!reportOpen&&<div className="error-banner" role="status"><span>{state.captureProgress}</span><button onClick={()=>run('capture.cancel')}>取消</button></div>}
     {state.captureError&&<div className="error-banner" role="alert"><strong>打开 Trace 会话失败</strong><span>{userError(state.captureError)}</span></div>}
     {state.support?.previousInterrupted&&!dismissedRecovery&&<div className="error-banner" role="status"><strong>上次未正常退出</strong><span>请检查录音与恢复状态；可在帮助中导出诊断。</span><button onClick={()=>{showLibrary(true);setDismissedRecovery(true)}}>查看音频文件</button><button onClick={()=>setDismissedRecovery(true)}>关闭提示</button></div>}
+    <div className="workbench-body">
+     <nav className="workbench-nav" aria-label="工作台内容">
+      <button id="workbench-live" className="return-live" aria-current={viewName==='live'?'page':undefined} aria-controls="workbench-analysis" disabled={busy} onClick={showLive}>
+       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5"/></svg>实时
+      </button>
+      <button id="workbench-file" aria-current={viewName==='file'?'page':undefined} aria-controls={reportOpen&&hasLocalAudio?'workbench-analysis':'recording-library-panel'} disabled={busy} onClick={showFiles}>
+       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg>文件
+      </button>
+      <button className="report-button" aria-current={reportOpen?'page':undefined} aria-controls={reportVisited?'workbench-report':undefined} onClick={()=>openReports()}>
+       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM9 11h6m-6 4h6"/></svg>报告
+      </button>
+     </nav>
+     {fileLanding&&!reportOpen&&<section className="workbench-file-empty" aria-label="文件工作台"><h2>文件</h2><p>选择已保存的缓存、录音或导入音频。</p></section>}
+     <div className="workbench-analysis" id="workbench-analysis" hidden={reportOpen||fileLanding}>
     <div className="workbench-heading"><WorkbenchSourceBar inputs={viewInputs} file={file} busy={busy} run={run} inspectAt={inspectAt} changeWindow={changeWindow} changeDisplay={changeDisplay} setRecordWindow={setRecordWindow} isRecording={isRecording}/><div className="context-settings"><button className="device-summary" aria-label="采集设备设置" title={deviceSummary} onClick={()=>setModal('device')}><span>{deviceParts?.[1]||selected?.label||'未选择采集设备'}</span><small>{deviceDetails||'点击选择系统播放设备'}</small></button><div className="recording-format-info" aria-label="录音格式与采样率" title={'录音预设：'+recordingLabel(state.recordSettings)+'；'+rateSummary}><span>{recordingLabel(state.recordSettings)}</span><small>{rateSummary}</small></div></div><WorkspaceToolbar value={workspace.value} change={workspace.change} error={workspace.error} retry={workspace.retry}/></div>
     {!workspace.value.locked&&<div className="layout-edit-hint" role="status"><span>拖动标题移动仪器 · 拖动分隔线调整大小</span><span>也可在仪器设置中选择“移动仪器”</span></div>}
     <TargetStripContainer inputs={viewInputs} settings={targets} wholeSummary={wholeSummary} file={file} isRecording={isRecording} multiRegion={multiRegion} configure={openTargets}/>
     {feedbackFile&&!feedbackFile.temporary&&(feedbackFile.analysisPhase!=='ready'||feedbackFile.error?.startsWith('FILE_SNAPSHOT_FAILED:'))&&<section className="current-file-feedback" aria-label="当前文件分析任务" data-feedback-source={feedbackFile.id}><span title={feedbackFile.label}>{feedbackFile.label}</span><AnalysisFeedback file={feedbackFile} job={timelineJob} busy={busy||isRecording} retry={()=>run('playback.retryAnalysis',{playbackId:feedbackFile.id})}/></section>}
-    {file?<TimelineTags key={file.id} file={file} recording={isRecording} busy={busy} blocked={Boolean(modal||libraryOpen&&libraryNarrow)} request={command} manage={()=>openReports('markers')} onNavigate={navigateTag} {...markerKeys}/>:
-     !isRecording&&(state.active||chrome.replayAvailable)&&<LiveTags key={state.deviceId} active={state.active} available={chrome.replayAvailable} busy={busy} blocked={Boolean(modal||libraryOpen&&libraryNarrow)} deviceId={state.deviceId} markers={state.liveMarkers} request={command} {...markerKeys}/>}
+    {file?<TimelineTags key={file.id} file={file} recording={isRecording} busy={busy} blocked={Boolean(reportOpen||fileLanding||modal||libraryOpen&&libraryNarrow)} request={command} manage={()=>openReports('markers')} onNavigate={navigateTag} seek={positionFrame=>run('playback.seek',{playbackId:file.id,positionFrame,resume:false})} changeWindow={changeWindow} selectionMode={selectionMode} setSelectionMode={setSelectionMode} run={run} {...markerKeys}/>:
+     !isRecording&&(state.active||chrome.replayAvailable)&&<LiveTags key={state.deviceId} active={state.active} available={chrome.replayAvailable} busy={busy} blocked={Boolean(reportOpen||fileLanding||modal||libraryOpen&&libraryNarrow)} deviceId={state.deviceId} markers={state.liveMarkers} request={command} {...markerKeys}/>}
+    <div id="workbench-instruments" className="workbench-instruments">
     <WorkspaceFrame inputs={viewInputs} file={file}>
       <TimelinePreviewProvider><InstrumentWorkspace value={workspace.value} change={workspace.change} settingsContent={settingsContent} contents={contents}/></TimelinePreviewProvider>
     </WorkspaceFrame>
+    </div>
     <SelectionStatsRow inputs={viewInputs} file={file} hidden={workspace.value.layout.hidden.includes('comparison')}/>
+     </div>
+     {reportVisited&&<section id="workbench-report" className="workbench-report" aria-labelledby="workbench-report-title" hidden={!reportOpen}>
+      <header><div><h2 id="workbench-report-title" tabIndex={-1}>报告</h2><small title={viewingLabel}>{viewingLabel}</small></div><button onClick={closeReports}>{fileLanding?'返回文件':file?'返回时间轴':'返回实时'}</button></header>
+      <ReportPanel section={reportSection} setSection={setReportSection} active={reportOpen} file={fileLanding?null:file} targets={targets} jobs={state.reportJobs||[]} recording={isRecording} progress={state.captureProgress} request={reportRequest} onNavigate={closeReports}/>
+     </section>}
+    </div>
     {state.preferencesError&&<div className="error-banner" role="status"><strong>设置未保存</strong><span>设置文件暂时被占用或无法写入；已保留上次保存的配置。</span><button onClick={()=>void command('preferences.retry').catch(()=>{})}>重试保存</button></div>}
     {captureError&&<div className="error-banner" role="alert" data-feedback-kind="capture"><strong>采集来源需要处理</strong><span>{snapshotFailure?'录音数据更新失败，已停止本次录音并保留已写入的文件。请重新连接后重试。':'声音来源暂不可用，请重试或选择其他设备。'}</span><button onClick={()=>setModal('device')}>采集设备</button>{snapshotFailure&&<button onClick={()=>showLibrary(true)}>查看录音</button>}{state.deviceId&&!isRecording&&!file?.outputReady&&<button disabled={busy} onClick={()=>run('live.start',{deviceId:state.deviceId})}>重新连接</button>}</div>}
-    {fileError&&!fileError.startsWith('FILE_SNAPSHOT_FAILED:')&&<div className="error-banner" role="alert" data-feedback-kind="file" data-feedback-source={file?.id}><strong>当前文件需要处理</strong><span>{userError(fileError)}；历史数据仍可查看。</span><button onClick={()=>showLibrary()}>查看文件</button><button disabled={busy||isRecording} onClick={()=>file&&run('playback.play',{playbackId:file.id})}>重试回听</button></div>}
+    {!fileLanding&&fileError&&!fileError.startsWith('FILE_SNAPSHOT_FAILED:')&&<div className="error-banner" role="alert" data-feedback-kind="file" data-feedback-source={file?.id}><strong>{history?'实时缓存需要处理':'当前文件需要处理'}</strong><span>{userError(fileError)}；历史数据仍可查看。</span>{!history&&<button onClick={()=>showLibrary()}>查看文件</button>}<button disabled={busy||isRecording} onClick={()=>file&&run('playback.play',{playbackId:file.id})}>重试回听</button></div>}
     {operationError&&<div className="error-banner" role="alert" data-feedback-kind="operation"><strong>操作未完成</strong><span>{operationError}</span><button disabled={busy} onClick={()=>command('app.copyDiagnostics').then(()=>setCopied(true)).catch(()=>{})}>{copied?'已复制诊断':'复制诊断'}</button><button onClick={()=>setMessage('')}>关闭提示</button></div>}
+    {!fileLanding&&<ContinuityBar inputs={viewInputs}/>}
 
     <footer className="transport">
-      <div className="transport-buttons" role="group" aria-label="走带控制">
-        <button className="transport-icon file-home" aria-label="起点" title="起点（Home）：定位到当前文件或缓存开头" disabled={busy||!file} onClick={()=>file&&run('playback.seek',{playbackId:file.id,positionFrame:'0',resume:false})}><TransportIcon kind="start"/></button>
-        <button className="transport-icon file-end" aria-label="终点" title="终点（End）：定位到当前文件或缓存末尾" disabled={busy||!file} onClick={()=>file&&run('playback.seek',{playbackId:file.id,positionFrame:file.totalFrames,resume:false})}><TransportIcon kind="end"/></button>
-        <button className="transport-icon play-button" aria-label={file?.outputReady?'暂停':'播放'} aria-pressed={Boolean(file?.outputReady)} title={file?.outputReady?'暂停（Space）':file?'播放（Space）':'播放历史缓存'} disabled={busy||isRecording||(!file&&!chrome.replayAvailable)} onClick={togglePlayback}><TransportIcon kind={file?.outputReady?'pause':'play'}/></button>
+      <div className="transport-buttons" role="group" aria-label="录音控制">
         <button className={'transport-icon record-button '+(isRecording?'is-recording':'')} aria-label={finalizing?'正在完成录音':isRecording?'结束录音':'录音'} aria-pressed={isRecording} aria-busy={finalizing} title={finalizing?'正在完成录音':isRecording?'结束录音（Escape）':'录音（R）'} disabled={busy||(!isRecording&&!state.deviceId)||finalizing} onClick={()=>run(isRecording?'record.stop':'record.start')}><TransportIcon kind={isRecording?'stop':'record'}/></button>
       </div>
-      <button className="return-live live-follow" aria-pressed={!file} disabled={busy||!state.deviceId} onClick={()=>run('view.live')} title="实时：回到最新采集位置">实时</button>
-      <button className="reset-button" disabled={busy||!state.active||isRecording||Boolean(file)} onClick={()=>run('live.reset')} title="重新开始本轮响度统计"><Icon name="reset"/></button>
-      <button className="monitor-button" disabled={busy||!state.deviceId||isRecording||Boolean(file?.outputReady)} onClick={()=>state.monitoringRequested?run('live.stop'):run('live.start',{deviceId:state.deviceId})}>{state.monitoringRequested?'停止监测':'开始监测'}</button>
-      <div className="transport-divider"/>
-      <TransportElapsed inputs={viewInputs} isRecording={isRecording} file={file}/>
+      {file&&(!reportOpen&&!fileLanding||file.outputReady)&&<div className="transport-buttons" role="group" aria-label={history?'实时缓存回听':'文件回听'}>
+        {!reportOpen&&!fileLanding&&<>
+          <button className="transport-icon file-home" aria-label="起点" title="起点（Home）：定位到当前文件或缓存开头" disabled={busy} onClick={()=>run('playback.seek',{playbackId:file.id,positionFrame:'0',resume:false})}><TransportIcon kind="start"/></button>
+          <button className="transport-icon file-end" aria-label="终点" title="终点（End）：定位到当前文件或缓存末尾" disabled={busy} onClick={()=>run('playback.seek',{playbackId:file.id,positionFrame:file.totalFrames,resume:false})}><TransportIcon kind="end"/></button>
+        </>}
+        <button className="transport-icon play-button" aria-label={file.outputReady?'暂停':'播放'} aria-pressed={Boolean(file.outputReady)} title={file.outputReady?'暂停（Space）':'播放（Space）'} disabled={busy||isRecording} onClick={togglePlayback}><TransportIcon kind={file.outputReady?'pause':'play'}/></button>
+      </div>}
+      {!reportOpen&&!fileLanding&&history&&<button className="return-latest" disabled={busy} onClick={()=>run('view.live')}>返回最新</button>}
+      {!reportOpen&&!fileLanding&&!file&&<>
+        <button className="reset-button" disabled={busy||!state.active||isRecording} onClick={()=>run('live.reset')} title="重新开始本轮响度统计"><Icon name="reset"/></button>
+        <button className="monitor-button" disabled={busy||!state.deviceId||isRecording} onClick={()=>state.monitoringRequested?run('live.stop'):run('live.start',{deviceId:state.deviceId})}>{state.monitoringRequested?'停止监测':'开始监测'}</button>
+        <button className="file-export-button" disabled={busy||isRecording||!chrome.replayAvailable||!state.deviceId} title="将最近缓存按录音设置保存为独立文件" onClick={()=>void saveCache({deviceId:state.deviceId})}>保存缓存</button>
+      </>}
+      {(!reportOpen&&!fileLanding||isRecording||file?.outputReady)&&<TransportElapsed inputs={viewInputs} isRecording={isRecording} file={file}/>}
       <div className="transport-spacer"/>
-      <label className="monitor-gain">音量<input aria-label="文件回听音量" type="range" min="0" max="1" step=".01" value={state.reference?.active?state.reference[state.reference.active]?.gain??file?.gain??1:file?.gain??1} disabled={!file||busy} onChange={e=>file&&run('playback.volume',{playbackId:file.id,gain:Number(e.target.value)})}/><span>{Math.round((state.reference?.active?state.reference[state.reference.active]?.gain??file?.gain??1:file?.gain??1)*100)}%</span></label>
-      <button className="file-export-button" disabled={busy||isRecording||(!file&&!chrome.replayAvailable)} title={file&&!file.temporary?'导出当前文件或选区':'将'+(file?.selection?'选区':'最近缓存')+'按录音设置保存为独立文件'} onClick={()=>file?.readonlyCapture?openReports():file&&!file.temporary?openExport({takeId:file.takeId,role:file.role,regionId:file.regionId,exportId:file.exportId,...(file.selection?{range:file.selection}:{})}):void saveCache()}>{file?.readonlyCapture?'导出报告':file&&!file.temporary?'导出':'保存缓存'}</button>
-      <button className="report-button" title="测量报告与超限事件" onClick={()=>openReports()}>报告</button>
-      <button data-open-files className="files-button" aria-expanded={libraryOpen} aria-controls="recording-library-panel" onClick={()=>{setLibraryOpen(value=>!value)}}>音频文件 {(state.recordings?.length||0)+(state.imports?.length||0)}</button>
+      {!reportOpen&&!fileLanding&&file&&<label className="monitor-gain">音量<input aria-label={history?'缓存回听音量':'文件回听音量'} type="range" min="0" max="1" step=".01" value={state.reference?.active?state.reference[state.reference.active]?.gain??file?.gain??1:file?.gain??1} disabled={!file||busy} onChange={e=>file&&run('playback.volume',{playbackId:file.id,gain:Number(e.target.value)})}/><span>{Math.round((state.reference?.active?state.reference[state.reference.active]?.gain??file?.gain??1:file?.gain??1)*100)}%</span></label>}
+      {!reportOpen&&!fileLanding&&file&&
+        <button className="file-export-button" disabled={busy||isRecording} title={!file.temporary?'导出当前文件或选区':'将'+(file.selection?'选区':'整段缓存')+'按录音设置保存为独立文件'} onClick={()=>file.readonlyCapture?openReports('report'):!file.temporary?openExport({takeId:file.takeId,role:file.role,regionId:file.regionId,exportId:file.exportId,...(file.selection?{range:file.selection}:{})}):void saveCache({playbackId:file.id,useSelection:Boolean(file.selection)})}>{file.readonlyCapture?'导出报告':!file.temporary?'导出':'保存缓存'}</button>
+      }
+      {viewName==='file'&&
+        <button data-open-files className="files-button" aria-expanded={libraryOpen} aria-controls="recording-library-panel" onClick={()=>{setLibraryOpen(value=>!value)}}>音频文件 {(state.recordings?.length||0)+(state.imports?.length||0)}</button>
+      }
     </footer>
-
-    <ContinuityBar inputs={viewInputs}/>
 
     {notice&&!modal&&(notice.failed||notice.recovery||notice.setup||!captureError&&!fileError&&!operationError)&&<OperationNotice notice={notice} busy={busy||isRecording} close={dismissNotice} open={()=>{
       if(notice.setup){openSettings('recording');dismissNotice();return}
@@ -368,11 +452,11 @@ export default function App(): React.JSX.Element {
       <RecordingLibrary state={state} busy={busy||isRecording} visible={libraryOpen&&!modal} attentionRequest={libraryAttention} pending={libraryPending} playbackError={libraryError} dismissError={()=>setLibraryError('')} run={run} request={command} onOpen={openLibrarySource} onExport={openExport}/>
     </aside>
     {modal && <div className="modal-backdrop" onMouseDown={e => { if(e.target===e.currentTarget&&!busy)setModal(null) }}>
-      <section className={'trace-modal '+(modal==='reports'||modal==='capture'?'report-modal':'')} role="dialog" aria-modal="true" aria-labelledby="modal-title" onKeyDown={e => {
+      <section className={'trace-modal '+(modal==='capture'?'report-modal':'')} role="dialog" aria-modal="true" aria-labelledby="modal-title" onKeyDown={e => {
         if(e.key==='Escape'&&!busy)setModal(null)
         if(e.key==='Tab'){const nodes=Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),summary,[tabindex="0"]')).filter(node=>node.tabIndex>=0&&node.checkVisibility());const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}}
       }}>
-        <header><h2 id="modal-title">{modal==='device'?'采集设备':modal==='settings'?'设置与帮助':modal==='export'?'导出音频':modal==='reports'?'测量报告':modal==='capture'?'Trace 会话':'音频文件'}</h2><button aria-label="关闭对话框" onClick={()=>setModal(null)}>×</button></header>
+        <header><h2 id="modal-title">{modal==='device'?'采集设备':modal==='settings'?'设置与帮助':modal==='export'?'导出音频':modal==='capture'?'Trace 会话':'音频文件'}</h2><button aria-label="关闭对话框" onClick={()=>setModal(null)}>×</button></header>
         {modal==='device'?    <div className="settings-content device-settings">
       <label className="source-select">系统播放设备<select aria-label="系统播放设备" title={selected?.label} value={state.deviceId} disabled={busy||isRecording||Boolean(file?.outputReady)} onChange={e => run('devices.select', { deviceId: e.target.value })}>
         {!state.deviceId && <option value="">选择播放设备</option>}
@@ -382,7 +466,7 @@ export default function App(): React.JSX.Element {
       <div className="device-format">{format ? <><b>{format.sampleRate / 1000} <span>kHz</span></b><span>{format.channelCount === 1 ? '单声道' : '双声道'}</span><span>{format.encoding === 'ieee-float' ? 'Float ' : 'PCM '}{format.containerBits}</span></> : <span>等待设备格式</span>}</div>
     </div>
 
-:modal==='capture'&&state.capturePreview?<CaptureAnalysisPanel key={state.captureOpenedId} archiveId={state.captureOpenedId!} preview={state.capturePreview} request={command}/>:modal==='reports'?<ReportPanel initialSection={reportInitialSection} file={file} targets={targets} jobs={state.reportJobs||[]} recording={isRecording} progress={state.captureProgress} request={command} onNavigate={()=>{navigateTag();setModal(null)}}/>:modal==='settings'?<DisplaySettingsForm initialSection={initialSettingsSection} targets={targets} recording={<fieldset className="recording-settings-group" disabled={busy||isRecording}><RecordSettingsForm embedded value={draft} change={setDraft} busy={busy||isRecording} directoryBusy={Boolean(state.exportJobs?.some(j=>!['ready','failed','cancelled'].includes(j.phase)))} sourceRate={format?.sampleRate} sourceChannels={format?.channelCount} capacity={state.recordingCapacity?.directory===state.recordDirectory?state.recordingCapacity:undefined} directory={state.recordDirectory} chooseDirectory={()=>run('record.chooseDirectory')} apply={()=>{}}/></fieldset>} support={state.support} confirmExit={state.confirmExitWhileRecording!==false} theme={state.instrumentTheme||defaultThemeId} liveCacheSeconds={state.liveCacheSeconds??defaultLiveCacheSeconds} activeLiveCacheSeconds={state.active?state.activeLiveCacheSeconds:undefined} markerShortcuts={state.markerShortcuts} markerShortcutConflict={state.markerShortcutConflict} request={command} value={{...displaySettings,waveGain:gain}} busy={busy} apply={(value,confirmExitWhileRecording,theme,liveCacheSeconds)=>(!isRecording&&JSON.stringify(draft)!==JSON.stringify(state.recordSettings)?command('record.configure',draft):Promise.resolve()).then(()=>command('view.settings',value)).then(()=>command('view.theme',{theme})).then(()=>command('app.configure',{confirmExitWhileRecording})).then(()=>liveCacheSeconds!==(state.liveCacheSeconds??defaultLiveCacheSeconds)?command('cache.configure',{seconds:liveCacheSeconds}):undefined).then(()=>setModal(null)).catch(()=>{})}/>:modal==='export'&&exportSource?exportDescription?<ExportDialog source={exportSource} description={exportDescription} saved={state.lastExportPreset} saveCopyDefault={state.lastExportSaveCopy===true} remember={preset=>queueLatest('exportPrefs','export.configure',{...preset})} busy={busy} submit={(preset,selection,saveCopy)=>command('export.start',{...exportSource,range:selection?exportSource.range:undefined,preset,saveCopy}).then(data=>{const result=data as {jobId?:string}|null;if(result?.jobId){trackExport(result.jobId);setModal(null)}}).catch(()=>{})}/>:<div className="settings-content" role="status">{exportInfoError||'正在读取文件信息…'}{exportInfoError&&<button onClick={()=>setExportSource({...exportSource})}>重试</button>}</div>:null}
+:modal==='capture'&&state.capturePreview?<CaptureAnalysisPanel key={state.captureOpenedId} archiveId={state.captureOpenedId!} preview={state.capturePreview} request={command}/>:modal==='settings'?<DisplaySettingsForm initialSection={initialSettingsSection} targets={targets} recording={<fieldset className="recording-settings-group" disabled={busy||isRecording}><RecordSettingsForm embedded value={draft} change={setDraft} busy={busy||isRecording} directoryBusy={Boolean(state.exportJobs?.some(j=>!['ready','failed','cancelled'].includes(j.phase)))} sourceRate={format?.sampleRate} sourceChannels={format?.channelCount} capacity={state.recordingCapacity?.directory===state.recordDirectory?state.recordingCapacity:undefined} directory={state.recordDirectory} chooseDirectory={()=>run('record.chooseDirectory')} apply={()=>{}}/></fieldset>} support={state.support} confirmExit={state.confirmExitWhileRecording!==false} theme={state.instrumentTheme||defaultThemeId} liveCacheSeconds={state.liveCacheSeconds??defaultLiveCacheSeconds} activeLiveCacheSeconds={state.active?state.activeLiveCacheSeconds:undefined} markerShortcuts={state.markerShortcuts} markerShortcutConflict={state.markerShortcutConflict} request={command} value={{...displaySettings,waveGain:gain}} busy={busy} apply={(value,confirmExitWhileRecording,theme,liveCacheSeconds)=>(!isRecording&&JSON.stringify(draft)!==JSON.stringify(state.recordSettings)?command('record.configure',draft):Promise.resolve()).then(()=>command('view.settings',value)).then(()=>command('view.theme',{theme})).then(()=>command('app.configure',{confirmExitWhileRecording})).then(()=>liveCacheSeconds!==(state.liveCacheSeconds??defaultLiveCacheSeconds)?command('cache.configure',{seconds:liveCacheSeconds}):undefined).then(()=>setModal(null)).catch(()=>{})}/>:modal==='export'&&exportSource?exportDescription?<ExportDialog source={exportSource} description={exportDescription} saved={state.lastExportPreset} saveCopyDefault={state.lastExportSaveCopy===true} remember={preset=>queueLatest('exportPrefs','export.configure',{...preset})} busy={busy} submit={(preset,selection,saveCopy)=>command('export.start',{...exportSource,range:selection?exportSource.range:undefined,preset,saveCopy}).then(data=>{const result=data as {jobId?:string}|null;if(result?.jobId){trackExport(result.jobId);setModal(null)}}).catch(()=>{})}/>:<div className="settings-content" role="status">{exportInfoError||'正在读取文件信息…'}{exportInfoError&&<button onClick={()=>setExportSource({...exportSource})}>重试</button>}</div>:null}
 
       </section>
     </div>}

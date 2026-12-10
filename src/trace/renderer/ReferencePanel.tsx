@@ -19,7 +19,14 @@ export function ReferencePanel({value,settings,recording,file,request,choose}:{v
  useEffect(()=>window.trace.onReference(setPacket),[]);useEffect(()=>setOffset(String(Number(value?.offsetNs||0)/1e9)),[value?.offsetNs])
  const current=packet&&packet.version===value?.version&&packet.configKey===instrumentConfigKey(settings)?packet:undefined
  useLayoutEffect(()=>setHoverHz(null),[value?.version,settings.channel,settings.fftSize])
- const hover=hoverHz!==null&&current?.phase==='ready'?[current.a,current.b].map(p=>{if(!p||!['ready','silence'].includes(p.status))return '';const bin=Math.round(hoverHz/p.binHz);if(bin>=p.powers.length)return p.slot.toUpperCase()+'：超出频率范围';const power=p.powers[bin];return p.slot.toUpperCase()+' '+(bin*p.binHz).toFixed(1)+' Hz / '+(power>0?(10*Math.log10(power)).toFixed(2):'−∞')+' dBFS'}).filter(Boolean).join(' · '):''
+ const hover=hoverHz!==null&&current?.phase==='ready'?[current.a,current.b].map(p=>{
+  if(!p||!['ready','silence'].includes(p.status))return ''
+  const label=p.slot.toUpperCase()
+  if(hoverHz<p.binHz)return label+'：低频显示插值（首个正频点 '+p.binHz.toFixed(2)+' Hz）'
+  if(hoverHz>(p.powers.length-1)*p.binHz)return label+'：超出频率范围'
+  const bin=Math.round(hoverHz/p.binHz),power=p.powers[bin]
+  return label+' '+(bin*p.binHz).toFixed(1)+' Hz / '+(power>0?(10*Math.log10(power)).toFixed(2):'−∞')+' dBFS'
+ }).filter(Boolean).join(' · '):''
  const act=(name:Command,payload:Record<string,unknown>={})=>{setError('');void request(name,payload).catch(e=>setError(userError(e)))}
  const configure=(linked=value?.linked!==false,text=offset)=>{const n=Number(text);if(!Number.isFinite(n)||Math.abs(n)>86400){setError('偏移范围为 ±86400 秒。');return}act('reference.configure',{offsetNs:String(Math.round(n*1e9)),linked})}
  useLayoutEffect(()=>{const el=canvas.current;if(!el)return;const tk=theme.tokens;const paint=()=>{const surface=canvasSurface(el);if(!surface)return;const {context:c,rect}=surface,l=42,r=rect.width-12,t=12,b=rect.height-25,lo=settings.minFrequency,hi=settings.maxFrequency
@@ -28,7 +35,12 @@ export function ReferencePanel({value,settings,recording,file,request,choose}:{v
   for(let d=Math.ceil(settings.minDecibels/24)*24;d<=settings.maxDecibels;d+=24){c.strokeStyle=tk['grid'];c.beginPath();c.moveTo(l,y(d));c.lineTo(r,y(d));c.stroke();c.fillStyle=tk['axis-text'];c.textAlign='right';c.fillText(String(d),l-5,y(d)+3)}
   c.save();c.beginPath();c.rect(l,t,Math.max(1,r-l),Math.max(1,b-t));c.clip()
   if(current?.phase==='ready')for(const [data,color,dash]of [[current.a,tk['ref-a'],[]],[current.b,tk['ref-b'],[5,3]]] as const){if(!data||!['ready','silence'].includes(data.status)||!(data.powers instanceof Float64Array)||data.powers.length>8193)continue;c.strokeStyle=color;c.setLineDash([...dash]);c.lineWidth=1.4;c.beginPath();let connected=false
-   for(const point of spectrumPixels(data.powers,data.binHz,lo,hi,Math.max(1,r-l),settings)){const py=y(Math.max(settings.minDecibels,point.decibels));if(connected)c.lineTo(x(point.frequency),py);else c.moveTo(x(point.frequency),py);connected=true}c.stroke()}
+   for(const point of spectrumPixels(data.powers,data.binHz,lo,hi,Math.max(1,r-l),settings)){
+    if(point.decibels===null){connected=false;continue}
+    const py=y(Math.max(settings.minDecibels,point.decibels))
+    if(connected)c.lineTo(x(point.frequency),py);else c.moveTo(x(point.frequency),py)
+    connected=true
+   }c.stroke()}
   c.restore();el.dataset.referenceVersion=String(value?.version||0);el.dataset.referencePhase=current?.phase||'waiting'
  };paint();const resize=new ResizeObserver(paint);resize.observe(el);return()=>resize.disconnect()},[current,settings,value?.version,theme])
  const summary=(slot:ReferenceSlot)=>value?.[slot]?.analysis?.summary

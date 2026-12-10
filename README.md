@@ -10,7 +10,7 @@ Audio Recorder & Analyzer
 
 录下系统声音，回到每个细节。
 
-[快速上手 PDF](output/pdf/LeoMoon-Trace-Quick-Start-0.2.1-zh-CN.pdf) · [使用说明](docs/28-USER-GUIDE.md) · [历史下载](https://github.com/Sceneryyyy/Trace/releases) · [反馈问题](https://github.com/Sceneryyyy/Trace/issues)
+[使用说明](docs/28-USER-GUIDE.md) · [v0.2.1 快速上手 PDF](output/pdf/LeoMoon-Trace-Quick-Start-0.2.1-zh-CN.pdf) · [历史下载](https://github.com/Sceneryyyy/Trace/releases) · [反馈问题](https://github.com/Sceneryyyy/Trace/issues)
 
 </div>
 
@@ -62,14 +62,14 @@ Trace 是 LeoMoon 系列面向 **Windows 桌面**的音频录音与分析工具�
 
 ## 下载与开始使用
 
-当前源码版本是 **Trace v0.2.1**，Windows x64 包目前用于本地测试。GitHub 上可下载已发布的[历史版本](https://github.com/Sceneryyyy/Trace/releases)。
+当前源码版本是 **Trace v0.3.7**，对应 Windows x64 本地候选包。GitHub 下载页提供已发布的历史版本。[版本交接](docs/13-HANDOFF.md) · [历史下载](https://github.com/Sceneryyyy/Trace/releases)
 
-1. 完整解压 `Trace-0.2.1-Windows-x64.zip`，运行 `Trace.exe`，保留同目录配套文件。
+1. 完整解压 Windows x64 便携 ZIP，运行 `Trace.exe`，保留同目录配套文件。v0.3.7 的包名是 `Trace-0.3.7-Windows-x64.zip`。
 2. 选择系统播放设备，在「设置与帮助 → 录音与保存」中检查录音目录和格式。播放一段声音，确认滚动波形和电平有响应。
-3. 录音停止后，从「音频文件」打开录音。按 `M` 在游标处打点，拖出选区后按 `Shift+M` 保存循环标记。点击轨道上的文字可补写备注。
+3. 在「实时」里点击标尺或「打开缓存」回看。回听已保存的缓存或录音时，从左侧「文件」打开。按 `M` 打点，拖出选区后按 `Shift+M` 保存循环标记。点击标记左侧按钮回听，点击标记文字编辑名称或备注。
 4. 需要和同事复核时，打开「报告 → 测量报告 → 录音会话」，导出含整段音频的 `.tracecapture`。单个归档及其展开内容均以 2 GiB 为上限。
 
-操作细节见 [v0.2.1 快速上手 PDF](output/pdf/LeoMoon-Trace-Quick-Start-0.2.1-zh-CN.pdf)和[使用说明](docs/28-USER-GUIDE.md)。
+当前版本的操作细节见 [v0.3.7 使用说明](docs/28-USER-GUIDE.md)。
 
 ## 反馈与交流
 

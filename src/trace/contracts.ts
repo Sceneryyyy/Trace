@@ -38,7 +38,10 @@ export function validateRequest(value: unknown): Request {
   }else if(r.command==='markers.list'){if(keys.join(',')!=='playbackId'||!textId(r.payload.playbackId))throw Error('INVALID_REVIEW_REQUEST')
   }else if(r.command==='chart.prepare'){if(!['playbackId','kind,playbackId'].includes(keys.sort().join(','))||!textId(r.payload.playbackId)||'kind' in r.payload&&!['spectrum','spectrogram'].includes(r.payload.kind as string))throw Error('INVALID_CHART_EXPORT')
   }else if(r.command==='markers.save'){if(keys.sort().join(',')!=='marker,playbackId'||!textId(r.payload.playbackId))throw Error('INVALID_REVIEW_REQUEST');validateMarker(r.payload.marker as never,'18446744073709551615')
-  }else if(['markers.remove','markers.jump','markers.loop'].includes(r.command)){if(keys.sort().join(',')!=='markerId,playbackId'||!textId(r.payload.playbackId)||typeof r.payload.markerId!=='string'||!/^[-a-f0-9]{36}$/.test(r.payload.markerId))throw Error('INVALID_REVIEW_REQUEST')
+  }else if(['markers.remove','markers.jump','markers.loop'].includes(r.command)){
+    const fields=keys.sort().join(',')
+    const withPlay=r.command==='markers.jump'&&fields==='markerId,play,playbackId'&&typeof r.payload.play==='boolean'
+    if(fields!=='markerId,playbackId'&&!withPlay||!textId(r.payload.playbackId)||typeof r.payload.markerId!=='string'||!/^[-a-f0-9]{36}$/.test(r.payload.markerId))throw Error('INVALID_REVIEW_REQUEST')
   }else if(r.command==='chart.save'){if(!['format,ticket','format,png,ticket'].includes(keys.sort().join(','))||!textId(r.payload.ticket)||!['svg','png'].includes(r.payload.format as string)||r.payload.format==='png'&&(typeof r.payload.png!=='string'||r.payload.png.length>6000000||!/^[A-Za-z0-9+/]*={0,2}$/.test(r.payload.png))||r.payload.format==='svg'&&'png' in r.payload)throw Error('INVALID_CHART_EXPORT')
   }else if(r.command==='reference.match'){if(keys.join(',')!=='enabled'||typeof r.payload.enabled!=='boolean')throw Error('INVALID_REFERENCE_MATCH')
   }else if(['reference.clear','reference.retry'].includes(r.command)){if(keys.length)throw Error('INVALID_REFERENCE_REQUEST')
@@ -79,7 +82,9 @@ export function validateRequest(value: unknown): Request {
     if(keys.join(',')!=='workspace')throw Error('INVALID_WORKSPACE')
     validateWorkspace(r.payload.workspace)
   }else if(r.command==='cache.save'){
-    if(keys.sort().join(',')!=='playbackId,useSelection'||!textId(r.payload.playbackId)||typeof r.payload.useSelection!=='boolean')throw Error('INVALID_REPLAY_SAVE')
+    const fields=keys.sort().join(',')
+    const valid=fields==='deviceId'?textId(r.payload.deviceId):fields==='playbackId,useSelection'&&textId(r.payload.playbackId)&&typeof r.payload.useSelection==='boolean'
+    if(!valid)throw Error('INVALID_REPLAY_SAVE')
   }else if(r.command==='app.configure'){
     if(keys.join(',')!=='confirmExitWhileRecording'||typeof r.payload.confirmExitWhileRecording!=='boolean')throw Error('INVALID_APP_SETTINGS')
   }else if(r.command==='view.theme'){

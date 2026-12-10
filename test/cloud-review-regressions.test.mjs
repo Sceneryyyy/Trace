@@ -101,6 +101,16 @@ function context(overrides={}){
  return {state,engine:{snapshot:()=>({active:false}),start:()=>{throw Error('DEVICE_UNAVAILABLE')},stop:noop},playback:{active:()=>false},recordings:{directory:root,busy:()=>false},analyses:new Analysis(),reports:{setRecordingBusy:noop},retention:{pause:async()=>{},resume:noop},deliveries:{pause:async()=>{},resume:noop},exporter:{pauseForRecording:async()=>{},resume:noop},...overrides}
 }
 const request=(command,payload={})=>({requestId:crypto.randomUUID(),command,expectedStateRevision:0,payload})
+test('returning to the live module preserves a stopped monitoring request',async()=>{
+ const t=context({playback:{active:()=>false,outputActive:()=>false}})
+ t.state.monitoringRequested=false
+ let starts=0;t.engine.start=()=>{starts++;throw Error('UNEXPECTED_CAPTURE_START')}
+ review.set(t)
+ const reply=await review.dispatch(request('view.live'))
+ assert.equal(reply.ok,true,reply.error?.message)
+ assert.equal(reply.state.monitoringRequested,false)
+ assert.equal(starts,0)
+})
 test('report uses a region export quality rather than unrelated interrupted capture regions',async()=>{
  const t=await fixture([region(),region({id:'broken',ordinal:2,status:'interrupted'})],{hasDiscontinuities:true})
  t.record.source.regionId='r';const source=await t.service.resolve('take',t.record.id),p=new PlaybackService(new Native(),new Analysis(),noop)
@@ -152,6 +162,21 @@ test('cache-save preparation failures also restore delivery before entering the 
  review.set(t);const reply=await review.dispatch(request('cache.save',{playbackId:'memory',useSelection:false}))
  assert.equal(reply.ok,false);assert.equal(writes,0);assert(resumed>0)
 })
+test('live cache save owns its freeze through the writer and releases it on success or failure',async()=>{
+ const info={sourceId:'device',epochId:'1',measurementEpoch:'2',captureStartFrame:'0',frames:'48000',sampleRate:48000,channelCount:1}
+ let frozen=false,inspecting=false,releases=0,writes=0
+ const t=context({engine:{snapshot:()=>({sourceId:'device',active:true}),replayFreeze:()=>{assert(!frozen);frozen=true;return info},replayRelease:()=>{assert(frozen);frozen=false;releases++}},
+  playback:{active:()=>inspecting},recordings:{directory:root,settings:{},busy:()=>false,activeSummary:()=>null,summaries:()=>[],saveReplay:async(clip,range)=>{
+   assert(frozen);assert.equal(clip,info);assert.deepEqual(range,{startFrame:'0',endFrame:info.frames});writes++;return {takeId:'live-cache'}
+  }}})
+ review.set(t);assert.equal((await review.dispatch(request('cache.save',{deviceId:'wrong'}))).ok,false)
+ inspecting=true;assert.equal((await review.dispatch(request('cache.save',{deviceId:'device'}))).error.code,'INSPECTION_ACTIVE')
+ assert.equal(releases,0);inspecting=false
+ const reply=await review.dispatch(request('cache.save',{deviceId:'device'}));assert.equal(reply.ok,true);assert.equal(reply.state.playback,undefined);assert.equal(writes,1);assert.equal(releases,1)
+ t.exporter.pauseForRecording=async()=>{throw Error('PREPARATION_FAILED')}
+ const failed=await review.dispatch({...request('cache.save',{deviceId:'device'}),expectedStateRevision:review.state().revision});assert.equal(failed.ok,false)
+ assert.equal(writes,1);assert.equal(releases,2)
+})
 test('failed recording preparation does not restart background tasks during library management or shutdown',async()=>{
  for(const flag of ['managingLibrary','exiting']){
   let resumes=0;const t=context({[flag]:true})
@@ -200,20 +225,31 @@ test('marker jumps release audition and restore monitoring, including selection 
  const reply=await review.dispatch(request('markers.jump',{playbackId:id,markerId:'marker'}))
  assert.equal(reply.ok,true);assert.equal(p.view().outputReady,false);assert.equal(p.view().positionFrame,'12000');assert.equal(starts,1);assert.equal(ranges,1);await p.close()
 })
-test('a loop tag starts from its beginning with loop enabled; a point tag cannot initiate audio',async()=>{
+test('marker playback starts at the requested frame and switches from a loop to ordinary playback',async()=>{
  const f=await fixture(),source=await f.service.resolve('take',f.record.id),analysis=new Analysis()
  analysis.reportInput=()=>({manifest:{sourceSha256:f.record.result.sourceSha256,cacheKey:'cache'},directory:root,source:{sources:source.sources}})
  const native=new Native(),p=new PlaybackService(native,analysis,noop);await p.open(source,'device');const id=p.view().id
  let stops=0,ranges=0
  review.set(context({playback:p,analyses:analysis,markers:{list:async()=>[
-  {id:'point',startFrame:'10000',endFrame:null},{id:'range',startFrame:'12000',endFrame:'24000'}]},
+  {id:'point',startFrame:'10000',endFrame:null},{id:'range',startFrame:'12000',endFrame:'24000'},
+  {id:'end',startFrame:'48000',endFrame:null}]},
   references:{activeSlot:'a',range:async()=>ranges++,setRecordingBusy:noop},engine:{snapshot:()=>({active:false}),stop:()=>stops++}}))
  assert.equal((await review.dispatch(request('markers.loop',{playbackId:id,markerId:'point'}))).ok,false)
  assert.equal(p.view().outputReady,false);assert.equal(stops,0)
  assert.equal((await review.dispatch(request('markers.loop',{playbackId:id,markerId:'range'}))).ok,true)
  assert.equal(p.view().outputReady,true);assert.equal(native.s.playing,true);assert.equal(p.view().positionFrame,'12000')
  assert.deepEqual(p.view().selection,{startFrame:'12000',endFrame:'24000'})
- assert.equal(p.view().loop,true);assert.equal(stops,1);assert.equal(ranges,1);await p.close()
+ assert.equal(p.view().loop,true);assert.equal(stops,1);assert.equal(ranges,1)
+ for(const [markerId,frame] of [['point','10000'],['end','47999']]){
+  const reply=await review.dispatch({...request('markers.jump',{playbackId:id,markerId,play:true}),expectedStateRevision:review.state().revision})
+  assert.equal(reply.ok,true,reply.error?.message)
+  assert.equal(p.view().outputReady,true)
+  assert.equal(p.view().loop,false)
+  assert.equal(p.view().selection,null)
+  assert.equal(native.s.playing,true)
+  assert.equal(native.s.positionFrame,frame)
+ }
+ assert.equal(stops,3);assert.equal(ranges,3);await p.close()
 })
 test('chart preparation failure after releasing output restores requested monitoring',async()=>{
  const p=new PlaybackService(new Native(),new Analysis(),noop);await p.openReplay('device',{quality:{version:1,estimatedFrames:'0',gapFrames:'0',unknown:false},frames:'48000',originFrame:'0',captureStartFrame:'0',sourceId:'device',epochId:'1',measurementEpoch:'1',sampleRate:48000,channelCount:1})

@@ -4,13 +4,16 @@ import type {Command,PlaybackView,TraceState} from '../shared'
 import {userError} from '../userErrors'
 import {defaultMarkerShortcuts,markerTimeLabel as stamp,type MarkerShortcuts,type MarkerShortcutResult} from '../markerShortcuts'
 import {getSnapshot} from './snapshotStore'
+import {OverviewRuler,OverviewWindow} from './TimelineOverview'
+import {ActionMenuPopup} from './ActionMenu'
+import {TransportIcon} from './FileControls'
 import './timeline-tags.css'
 
 type Request=(name:Command,payload?:Record<string,unknown>)=>Promise<unknown>
 type ShortcutProps={shortcuts?:MarkerShortcuts;globalActive?:boolean;shortcutResult?:MarkerShortcutResult}
 function localMarkerKey(event:KeyboardEvent):string|undefined {
  if(event.defaultPrevented||event.repeat||event.metaKey||event.isComposing||
-    event.target instanceof HTMLElement&&(event.target.isContentEditable||event.target.closest('input,textarea,select,[role="textbox"],.library-panel')))return
+    event.target instanceof HTMLElement&&(event.target.isContentEditable||event.target.closest('input,textarea,select,[role="textbox"],.library-panel,.action-menu')))return
  const key=event.code.replace(/^(?:Key|Digit)/,'')
  return [event.ctrlKey?'Ctrl':'',event.altKey?'Alt':'',event.shiftKey?'Shift':'',key].filter(Boolean).join('+')
 }
@@ -97,23 +100,32 @@ function placeTags(tags:ReviewMarker[], frames:number, width:number) {
  })
 }
 
-export function TimelineTags({file,recording,busy,blocked,request,manage,onNavigate,shortcuts=defaultMarkerShortcuts,globalActive,shortcutResult}:{file:PlaybackView;recording:boolean;busy:boolean;blocked:boolean;request:Request;manage:()=>void;onNavigate:()=>void}&ShortcutProps){
+export function TimelineTags({file,recording,busy,blocked,request,manage,onNavigate,seek,changeWindow,selectionMode,setSelectionMode,run,shortcuts=defaultMarkerShortcuts,globalActive,shortcutResult}:{file:PlaybackView;recording:boolean;busy:boolean;blocked:boolean;request:Request;manage:()=>void;onNavigate:()=>void;seek:(frame:string)=>void;changeWindow:Parameters<typeof OverviewWindow>[0]['change'];selectionMode:boolean;setSelectionMode:(enabled:boolean)=>void;run:(name:Command,payload:Record<string,unknown>)=>void}&ShortcutProps){
  const [tags,setTags]=useState<ReviewMarker[]>([]),[pending,setPending]=useState(false),[status,setStatus]=useState('')
  const [draft,setDraft]=useState<{marker:ReviewMarker;start:string;end:string}|null>(null)
+ const [menu,setMenu]=useState<{markerId:string;anchor:HTMLButtonElement;point:{left:number;top:number}}|null>(null)
  const [trackWidth,setTrackWidth]=useState(0)
  const track=useRef<HTMLDivElement>(null)
  const editorTrigger=useRef<HTMLButtonElement>(null)
+ const editorName=useRef<HTMLInputElement>(null)
  const active=useRef(false),version=useRef(0),inFlight=useRef(false)
  useEffect(()=>{active.current=true;return()=>{active.current=false}},[])
  const readable=!file.error&&file.analysisPhase==='ready'&&!recording
  const editable=readable&&!file.readonlyCapture
+ const locked=busy||pending||blocked
+ useEffect(()=>{if(locked||!editable)setMenu(null)},[locked,editable])
+ const closeMenu=useCallback((restore=false)=>{
+  setMenu(null)
+  if(restore&&menu?.anchor.isConnected)menu.anchor.focus({preventScroll:true})
+ },[menu])
  const id=file.id
  const shortcutUpdate=shortcutResult?.playbackId===id&&shortcutResult.success?shortcutResult.sequence:0
  useEffect(()=>{if(shortcutResult?.playbackId===id)setStatus(shortcutResult.success?shortcutResult.message:userError(shortcutResult.message))},[id,shortcutResult])
  const frames=Number(file.totalFrames)
  const offset=file.timeOffsetSeconds??0
  const duration=frames/file.sampleRate
- const hasTrack=readable&&duration>0
+ const hasTrack=duration>0
+ const timelineDisabled=blocked||busy||Boolean(file.error)||file.phase==='preparing'
  useEffect(()=>{
   const element=track.current
   if(!element)return
@@ -131,10 +143,10 @@ export function TimelineTags({file,recording,busy,blocked,request,manage,onNavig
   }).catch(error=>{if(valid&&version.current===tagVersion)setStatus(userError(error))})
   return()=>{valid=false}
  },[readable,blocked,id,request,shortcutUpdate])
- const action=useCallback(async(name:'markers.save'|'markers.jump'|'markers.loop',payload:Record<string,unknown>,feedback:string)=>{
+ const action=useCallback(async(name:'markers.save'|'markers.remove'|'markers.jump'|'markers.loop',payload:Record<string,unknown>,feedback:string)=>{
   if(inFlight.current)return
   inFlight.current=true
-  if(name==='markers.save')version.current++
+  if(name==='markers.save'||name==='markers.remove')version.current++
   setPending(true);setStatus('')
   try{
    const result=await request(name,{...payload,playbackId:id}) as {markers?:ReviewMarker[]}|null
@@ -169,12 +181,20 @@ export function TimelineTags({file,recording,busy,blocked,request,manage,onNavig
   return()=>window.removeEventListener('keydown',hotkey,true)
  },[editable,blocked,file.selection,add,globalActive,shortcuts.point,shortcuts.loop])
  if(file.temporary&&recording)return null
- const locked=busy||pending||blocked
+ const menuMarker=menu&&tags.find(marker=>marker.id===menu.markerId)
  const markerSeconds=(frame:string)=>secondsText(Number(frame)/file.sampleRate+offset)
  const edit=(marker:ReviewMarker,trigger:HTMLButtonElement)=>{
   editorTrigger.current=trigger
   setDraft({marker,start:markerSeconds(marker.startFrame),end:marker.endFrame===null?'':markerSeconds(marker.endFrame)})
   setStatus('')
+  requestAnimationFrame(()=>editorName.current?.focus({preventScroll:true}))
+ }
+ const remove=async(marker:ReviewMarker)=>{
+  if(!editable||locked)return
+  if(await action('markers.remove',{markerId:marker.id},'已删除标记：'+marker.label)){
+   setDraft(current=>current?.marker.id===marker.id?null:current)
+   requestAnimationFrame(()=>track.current?.querySelector<HTMLElement>('.timeline-tag-ruler')?.focus({preventScroll:true}))
+  }
  }
  const closeEditor=()=>{
   setDraft(null)
@@ -197,9 +217,9 @@ export function TimelineTags({file,recording,busy,blocked,request,manage,onNavig
   const marker={...draft.marker,startFrame,endFrame}
   if(await action('markers.save',{marker},'已保存标记'))closeEditor()
  }
- return <section className="timeline-tags" aria-label={file.temporary?'冻结缓存标记轨':'整段音频标记轨'}>
+ return <section className="timeline-tags" aria-label={file.temporary?'冻结缓存时间轴':'整段音频时间轴'}>
   <div className="timeline-tag-actions">
-   <strong>标记轨</strong>
+   <strong>全局时间轴</strong>
    <span className="timeline-tag-scope">{file.temporary?'冻结缓存':'整段音频'}</span>
    {!file.readonlyCapture&&<>
     <button aria-keyshortcuts={shortcuts.point.replace('Ctrl','Control')} disabled={!editable||locked} title={'在当前游标加点标记（'+shortcuts.point+'）'} onClick={()=>add(false)}>＋ 点标记</button>
@@ -207,33 +227,67 @@ export function TimelineTags({file,recording,busy,blocked,request,manage,onNavig
    </>}
    {!file.temporary&&<button disabled={!readable||pending} onClick={manage}>{file.readonlyCapture?'查看标记':'管理 / 注释'} {tags.length>0&&'('+tags.length+')'}</button>}
    {pending||status?<small role="status">{pending?'正在处理标记…':status}</small>:null}
+   {hasTrack&&<div className="timeline-selection-tools" role="group" aria-label="选区与循环">
+    <button type="button" aria-pressed={!selectionMode} disabled={timelineDisabled} title="拖动图表定位游标" onClick={()=>setSelectionMode(false)}>定位</button>
+    <button type="button" aria-pressed={selectionMode} disabled={timelineDisabled} title="拖动图表建立选区，也可用 Shift＋拖动" onClick={()=>setSelectionMode(true)}>选区</button>
+    <span className="timeline-selection-range" aria-label="选区范围">{file.selection?`${rulerLabel(Number(file.selection.startFrame)/file.sampleRate+offset)} – ${rulerLabel(Number(file.selection.endFrame)/file.sampleRate+offset)}`:'无选区'}</span>
+    <button type="button" className="loop-button" aria-pressed={file.loop} disabled={timelineDisabled||!file.selection} onClick={()=>file.selection&&run('playback.selection',{playbackId:file.id,...file.selection,loop:!file.loop})}>循环</button>
+    <button type="button" disabled={timelineDisabled||!file.selection} title="清除选区（Ctrl+D）" onClick={()=>run('playback.clearSelection',{playbackId:file.id})}>清除选区</button>
+   </div>}
   </div>
   {hasTrack&&<div className="timeline-tag-scroll">
    <div ref={track} className="timeline-tag-overview" aria-label="时间轴">
-    <div className="timeline-tag-ruler">
+    <div className="timeline-overview-controls">
+     <OverviewRuler file={file} disabled={timelineDisabled} seek={seek}>
      {ticks.map(({seconds,left})=><span key={left} className="timeline-tag-tick" data-edge={left===0?'start':left===100?'end':undefined} style={{left:`${left}%`}}>{rulerLabel(seconds)}</span>)}
+     </OverviewRuler>
+     <OverviewWindow file={file} disabled={timelineDisabled} change={changeWindow}/>
     </div>
-    <div className="timeline-tag-lanes" style={{height:laneHeight*(placements.reduce((last,item)=>Math.max(last,item.lane),0)+1)}}>
+    <div className="timeline-tag-lanes" style={{height:placements.length?laneHeight*(placements.reduce((last,item)=>Math.max(last,item.lane),0)+1):16}}>
+     {file.selection&&<i className="timeline-overview-selection" aria-hidden="true" style={{left:`${Number(file.selection.startFrame)*100/frames}%`,width:`${(Number(file.selection.endFrame)-Number(file.selection.startFrame))*100/frames}%`}}/>}
      {ticks.map(({left})=><i className="timeline-tag-gridline" key={left} style={{left:`${left}%`}}/>)}
      {placements.map(({tag,start,end,left,lane})=>{
       const looping=tag.endFrame!==null
       const loopingNow=looping&&file.loop&&file.selection?.startFrame===tag.startFrame&&file.selection.endFrame===tag.endFrame
       const title=`${tag.label}${tag.comment?' · '+tag.comment:''} (${markerSeconds(tag.startFrame)}${tag.endFrame?' – '+markerSeconds(tag.endFrame):''} s)`
+      const playLabel=looping?'循环试听':'从此处播放'
       return <div className={looping?'range-tag':'point-tag'} key={tag.id} style={{top:lane*laneHeight}}>
        <i className="timeline-tag-anchor" aria-hidden="true" style={{left:start}}/>
        {looping&&<i className="timeline-tag-range" aria-hidden="true" style={{left:start,width:end-start}}/>}
-       <div className="timeline-tag-card" style={{left,width:Math.min(cardWidth,trackWidth)}} data-editing={draft?.marker.id===tag.id}>
-        <button type="button" className="timeline-tag-navigate" aria-label={(looping?'循环试听：':'定位：')+tag.label} aria-pressed={looping?loopingNow:undefined} title={title} disabled={locked} onClick={()=>{onNavigate();void action(looping?'markers.loop':'markers.jump',{markerId:tag.id},(looping?'正在循环试听 · ':'已定位 · ')+tag.label)}}>{looping?'↻':'◆'}</button>
-        {editable?<button type="button" className="timeline-tag-text" aria-label={'编辑标记：'+tag.label} aria-expanded={draft?.marker.id===tag.id} title={title} disabled={locked} onClick={event=>edit(tag,event.currentTarget)}><strong>{tag.label}</strong>{tag.comment&&<span>{tag.comment}</span>}</button>:<div className="timeline-tag-text" title={title}><strong>{tag.label}</strong>{tag.comment&&<span>{tag.comment}</span>}</div>}
+       <div className="timeline-tag-card" style={{left,width:Math.min(cardWidth,trackWidth)}} data-editing={draft?.marker.id===tag.id}
+        onContextMenu={event=>{
+         if(!editable||locked)return
+         const anchor=event.currentTarget.querySelector<HTMLButtonElement>('.timeline-tag-text')
+         if(!anchor)return
+         event.preventDefault();event.stopPropagation()
+         setMenu({markerId:tag.id,anchor,point:{left:event.clientX,top:event.clientY}})
+        }} onKeyDown={event=>{
+         if(!editable||locked||!(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'))return
+         const anchor=event.currentTarget.querySelector<HTMLButtonElement>('.timeline-tag-text')
+         if(!anchor)return
+         event.preventDefault();event.stopPropagation()
+         const rect=event.currentTarget.getBoundingClientRect()
+         setMenu({markerId:tag.id,anchor,point:{left:rect.left,top:rect.bottom}})
+        }}>
+        <button type="button" className="timeline-tag-navigate" aria-label={playLabel+'：'+tag.label} aria-pressed={looping?loopingNow:undefined} title={playLabel+' · '+title} disabled={locked} onClick={()=>{
+         onNavigate()
+         if(looping)void action('markers.loop',{markerId:tag.id},'正在循环试听 · '+tag.label)
+         else void action('markers.jump',{markerId:tag.id,play:true},'正在播放 · '+tag.label)
+        }}>{looping?'↻':<TransportIcon kind="play"/>}</button>
+        {editable?<button type="button" className="timeline-tag-text" aria-label={'编辑标记：'+tag.label} aria-keyshortcuts="Shift+F10 ContextMenu" aria-expanded={draft?.marker.id===tag.id} title={title+' · 右键编辑或删除'} disabled={locked} onClick={event=>edit(tag,event.currentTarget)}><strong>{tag.label}</strong>{tag.comment&&<span>{tag.comment}</span>}</button>:<div className="timeline-tag-text" title={title}><strong>{tag.label}</strong>{tag.comment&&<span>{tag.comment}</span>}</div>}
        </div>
       </div>
      })}
     </div>
    </div>
   </div>}
+  {editable&&!locked&&menu&&menuMarker&&<ActionMenuPopup label={'标记操作：'+menuMarker.label} point={menu.point} anchor={menu.anchor} close={closeMenu} items={[
+   {label:'编辑文字',onSelect:()=>edit(menuMarker,menu.anchor)},
+   {label:'删除标记',danger:true,onSelect:()=>void remove(menuMarker)},
+  ]}/>}
   {editable&&draft&&<form key={draft.marker.id} className="timeline-tag-editor" aria-label="编辑时间轴标记" onSubmit={event=>{event.preventDefault();void save()}} onKeyDown={event=>{if(event.key==='Escape'&&!locked){event.stopPropagation();setStatus('');closeEditor()}}}>
    <fieldset disabled={locked}>
-    <label>名称<input autoFocus maxLength={80} required value={draft.marker.label} onChange={event=>setDraft({...draft,marker:{...draft.marker,label:event.target.value}})}/></label>
+    <label>名称<input ref={editorName} maxLength={80} required value={draft.marker.label} onChange={event=>setDraft({...draft,marker:{...draft.marker,label:event.target.value}})}/></label>
     <label>{draft.marker.endFrame===null?'时间 (s)':'起点 (s)'}<input name="start" inputMode="decimal" maxLength={24} required value={draft.start} onChange={event=>setDraft({...draft,start:event.target.value})}/></label>
     {draft.marker.endFrame!==null&&<label>终点 (s)<input name="end" inputMode="decimal" maxLength={24} required value={draft.end} onChange={event=>setDraft({...draft,end:event.target.value})}/></label>}
     <label className="timeline-tag-comment">备注<textarea rows={2} maxLength={500} value={draft.marker.comment} onChange={event=>setDraft({...draft,marker:{...draft.marker,comment:event.target.value}})}/></label>

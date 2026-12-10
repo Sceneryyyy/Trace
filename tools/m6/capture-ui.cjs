@@ -97,7 +97,11 @@ async function main(){
  await session.close();session=null
 
  session=await start('analysis-reader',{open:data});c=session.cdp
- await c.click('[data-open-files]')
+ await wait(async()=>{
+  if(await c.evaluate('!document.querySelector(".library-panel").hidden'))return true
+  await c.click('#workbench-file')
+  return false
+ },'file library')
  await wait(()=>c.evaluate("(()=>{const b=document.querySelector('.capture-library-actions button');if(!b?.checkVisibility()||b.disabled)return false;b.click();return true})()"),'open button')
  const preview=await wait(async()=>(await c.state()).capturePreview,'opened analysis package')
  assert(!(await c.state()).playback)

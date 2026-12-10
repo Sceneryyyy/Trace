@@ -79,9 +79,12 @@ test('saving a selection from the end of a maximum-length freeze preserves the s
  assert.equal(saved.frames,'48000')
  assert.deepEqual([saved.origin.startFrame,saved.origin.endFrame],[startFrame,endFrame])
 })
-test('cache IPC accepts only a current playback ID and selection intent, never paths',()=>{
+test('cache IPC accepts a live device or a frozen playback and selection intent, never paths',()=>{
  const req={protocolVersion:1,requestId:'test',expectedStateRevision:0,command:'cache.save',payload:{playbackId:'owned',useSelection:true}}
  assert.equal(validateRequest(req).command,'cache.save')
+ assert.deepEqual(validateRequest({...req,payload:{deviceId:'endpoint'}}).payload,{deviceId:'endpoint'})
+ assert.throws(()=>validateRequest({...req,payload:{...req.payload,deviceId:'endpoint'}}))
+ assert.throws(()=>validateRequest({...req,payload:{deviceId:'endpoint',useSelection:false}}))
  assert.throws(()=>validateRequest({...req,payload:{...req.payload,path:'C:\\elsewhere\\audio.wav'}}))
  assert.throws(()=>validateRequest({...req,payload:{playbackId:'owned',useSelection:'yes'}}))
 })

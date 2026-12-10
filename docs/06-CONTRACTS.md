@@ -6,6 +6,8 @@
 
 实时标记使用 `markers.liveAdd {sourceId,epochId,measurementEpoch,sampleRate,positionFrame}` 和 `markers.liveAnnotate {markerId,label,comment}`。前者校验当前原生缓存的身份和可冻结帧范围，后者仅更新仍在该缓存中的标记。`TraceState.liveMarkers` 发布数量、最近一枚标记及其采样率。冻结缓存的 `markers.list/save/jump/loop` 复用既有命令，以冻结快照的本地采样帧表示位置。
 
+时间轴点标记按钮使用 `markers.jump {playbackId,markerId,play:true}`，定位后开始普通回听。省略 `play` 或设为 `false` 时静默跳转。时间轴循环标记使用 `markers.loop {playbackId,markerId}`，从区间起点开始循环。两种回听都复用录音互斥、输出打开及失败后恢复监测的路径。
+
 preview.36 增加 `capture.open {}`、`capture.export {playbackId,mode,selection}`、`capture.cancel {}` 和 `capture.slice {archiveId,channel,first}`。路径由主进程对话框、受信文件投放桥或启动参数提供。读取返回当前已验证分析包的单声道有界 FFT 分页。格式和用户流程见 [96](96-TRACE-CAPTURE.md)。
 
 2026-10-18 对照 preview.35 复核：UI88 只调整 renderer 的组织和动作入口，没有增加 IPC 命令或变更下表协议/数据版本。选中详情版本不发请求，显式查看/导出才绑定该 role/regionId/exportId；设置分类共用草稿并在应用时提交。操作说明与验证见 [28](28-USER-GUIDE.md)、[89](89-FRONTEND-SIMPLIFICATION-ITERATION.md)。下方 preview.34 增量保留。
@@ -81,13 +83,13 @@ type Reply = {
 | `live.stop` / `live.reset` | 无 | 停止/重置监测；活动录音期间拒绝 |
 | `view.window` / `view.gain` | `{seconds}` / `{gain}` | 时间窗 5–60 秒，波形倍率 1–4，只改变显示 |
 | `view.settings` / `view.theme` | DisplaySettings / `{theme}` | 显示设置/五套主题，不改变计算数据；主题见 [71](archive/iterations/71-INSTRUMENT-THEMES-PLAN.md) |
-| `view.live` / `live.replay` | 无 | 跟随最新/固定实时缓存；健康采集不会因只读历史而重启 |
+| `view.live` / `live.replay` | 无 | 跟随最新／固定实时缓存；返回最新关闭回看并恢复原监测意图。前端将临时回看上下文显示在实时模块 |
 | `view.inspect` | 来源、epoch、measurementEpoch、位置/范围，可带 selectionEndFrame | 固定并定位已发布的 live/take 内存范围；完整字段见 contracts.ts |
 | `record.configure` | RecordSettings | 配置录音格式/保留意图；录音进行时拒绝修改 |
 | `record.chooseDirectory` / `record.capacity` | 无 | 主进程选择目录/查询容量；renderer 不提交路径 |
 | `record.start` / `record.stop` | 无 | 使用已选设备、目录及设置；起止边界由引擎确认 |
 | `record.openFolder` / `record.recover` / `retention.retry` | `{takeId}` | 打开所属目录/恢复录音/重试原件整理 |
-| `cache.save` | `{playbackId,useSelection}` | 保存当前固定缓存或选区及范围内的标记为新录音；范围质量由原生计算 |
+| `cache.save` | `{deviceId}` 或 `{playbackId,useSelection}` | 实时来源须匹配当前设备且没有回看上下文。为保存冻结最近缓存，操作结束时释放，保留实时视图。回看来源保存整段或选区。两条路径均保存范围内的标记，范围质量由原生计算 |
 | `analysis.start` / `file.open` / `export.describe` | `{takeId,role,regionId?,exportId?}` | role=source/deliverable/recovered/session/export；regionId 仅 source/recovered，export 需 exportId；路径由主进程解析 |
 | `file.close` | 无 | 关闭文件上下文，恢复原监测意图 |
 | `playback.play` / `pause` / `clearSelection` / `retryAnalysis` | `{playbackId}` | 绑定当前来源，旧播放 ID 拒绝；清选区同时清循环/独立分析 |

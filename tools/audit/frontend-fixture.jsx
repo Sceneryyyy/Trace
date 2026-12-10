@@ -44,6 +44,15 @@ window.trace={onState:fn=>{listeners.add(fn);return()=>listeners.delete(fn)},onS
  else if(command==='spectrogram.configure')publish({spectrogramSettings:payload.settings})
  else if(command==='file.open')publish({playback:playback(payload)})
  else if(command==='playback.play'||command==='playback.pause')publish({playback:{...state.playback,outputReady:command==='playback.play',phase:command==='playback.play'?'playing':'paused'}})
+ else if(command==='playback.window')publish({playback:{...state.playback,startFrame:payload.startFrame,endFrame:payload.endFrame,follow:false}})
+ else if(command==='playback.selection')publish({playback:{...state.playback,selection:{startFrame:payload.startFrame,endFrame:payload.endFrame},loop:payload.loop}})
+ else if(command==='playback.clearSelection')publish({playback:{...state.playback,selection:null,loop:false}})
+ else if(command==='playback.seek'||command==='report.jump'){
+  const file=state.playback,positionFrame=command==='report.jump'?reportResult.eventPreview[payload.index].startFrame:payload.positionFrame
+  const position=Number(positionFrame),start=Number(file.startFrame),end=Number(file.endFrame),span=end-start
+  const next=position<start||position>end?Math.max(0,Math.min(Number(file.totalFrames)-span,position-Math.floor(span/2))):start
+  publish({playback:{...file,positionFrame,startFrame:String(next),endFrame:String(next+span),phase:'paused',outputReady:false}})
+ }
  else if(command==='view.live')publish({playback:null})
  else if(command==='record.start')publish({currentRecord:{id:'simulated-rec',phase:'recording'}})
  else if(command==='record.stop')publish({currentRecord:null})
@@ -54,7 +63,7 @@ window.trace={onState:fn=>{listeners.add(fn);return()=>listeners.delete(fn)},onS
  else if(command==='markers.save'){markers=markers.filter(m=>m.id!==payload.marker.id).concat(payload.marker);data={markers}}
  else if(command==='markers.loop'||command==='markers.jump'){
   const tag=markers.find(x=>x.id===payload.markerId)
-  if(tag){const loop=command==='markers.loop';publish({playback:{...state.playback,positionFrame:tag.startFrame,selection:tag.endFrame?{startFrame:tag.startFrame,endFrame:tag.endFrame}:null,loop,outputReady:loop}})}
+  if(tag){const loop=command==='markers.loop';publish({playback:{...state.playback,positionFrame:tag.startFrame,selection:tag.endFrame?{startFrame:tag.startFrame,endFrame:tag.endFrame}:null,loop,outputReady:loop||payload.play===true}})}
  }
  else if(command==='markers.remove'){markers=markers.filter(m=>m.id!==payload.markerId);data={markers}}
  else if(command==='report.get')data={...reportResult,label:payload.reportId}
