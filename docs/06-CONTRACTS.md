@@ -96,6 +96,8 @@ type Reply = {
 | `playback.seek` | `{playbackId,positionFrame,resume}` | 校验范围/代次；当前主进程使用静默定位，先释放输出再恢复监听 |
 | `playback.volume` / `playback.follow` | `{playbackId,gain}` / `{playbackId,enabled}` | 输出增益 0–1 / 跟随；不改变测量值 |
 | `playback.selection` | `{playbackId,startFrame,endFrame,loop}` | 半开帧范围，触发独立选区分析；REC 不发声回听 |
+| `playback.previewSelection` | `{playbackId,startFrame,endFrame}` | 更新当前选区及其分析，从片头播放一次，原生在结束帧停止 |
+| `playback.setSelectionReference` / `playback.switchSelectionPreview` | `{playbackId}` | 固定当前选区或交替试听固定参照与当前选区；参照仅存于本次打开的播放上下文；发声与 REC 互斥 |
 | `playback.window` | `{playbackId,startFrame,endFrame,pixelWidth}` | 共轴视窗，像素宽 1–2400；手动调整关闭跟随 |
 | `metrics.query` | `{analysisId,positionFrame,requestGeneration}` | 返回实际电平/响度索引及整段统计 |
 | `timeline.query` | `{analysisId,startFrame,endFrame,pixelWidth,requestGeneration}` | 有界波形与响度页；不是 assetId 查询，不回传整文件 |
@@ -103,6 +105,8 @@ type Reply = {
 | `export.configure` | ExportPreset | 保存最近导出参数 |
 | `export.retry` / `openFolder` / `saveCopy` / `openDeliveryFolder` | `{exportId}` | 重试/打开成品目录/另存/打开已交付目录 |
 | `job.cancel` | `{jobId}` | 按任务所有者路由分析或导出取消，保留源音频 |
+
+`PlaybackView.selectionReference` 和 `selectionPreview` 提供参照与当前试听状态。参照试听期间，`FileView.cursorFrame` 为界面停留位置，`NativePlaybackSnapshot.positionFrame` 仍为实际呈现帧。新增字段均可省略，协议版本沿用 v1。
 
 `playback.seek.resume` 目前仍为必须的布尔参数，但 main 统一以 false 定位；参数存在不代表已实现连续发声 scrub。文件打开只建立只读数据上下文；按播放才暂停输入并按需打开输出，暂停/定位/播放结束恢复原监听意图。
 

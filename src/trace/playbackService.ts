@@ -20,10 +20,13 @@ export type PlaybackNative={
  playbackOpen(id:string,sources:string[],deviceId:string,raw?:boolean,range?:{startFrame:string;endFrame:string}):Promise<NativePlaybackSnapshot>
  playbackClose():Promise<NativePlaybackSnapshot>
  playbackPlay():NativePlaybackSnapshot;playbackPause():NativePlaybackSnapshot
- playbackSeek(position:string,resume:boolean,loop:boolean,start:string,end:string):string
+ playbackSeek(position:string,resume:boolean,loop:boolean,start:string,end:string,stopFrame?:string):string
  playbackVolume(gain:number):void;playbackSnapshot():NativePlaybackSnapshot
 }
+type FrameRange={startFrame:string;endFrame:string}
+type PreviewTarget='selection'|'reference'
 type Context={
+ selectionReference?:FrameRange;lastPreview?:PreviewTarget;selectionPreview?:PreviewTarget;
  temporary?:boolean;replayInfo?:ReplayInfo;replayMarkers?:ReviewMarker[];readError:boolean;timeOffsetSeconds:number;deviceId:string;outputReady:boolean;nativeGeneration:string;selectionAnalysis?:AnalysisJobView;
  id:string;source:AnalysisSource;analysisId:string;selectionAnalysisId?:string;ready:boolean;generation:string;phase:string;error:string|null
  positionFrame:string;desiredPlaying:boolean;loop:boolean;follow:boolean;selection:{startFrame:string;endFrame:string}|null
@@ -67,7 +70,7 @@ export class PlaybackService {
  replayMarkerList(id:string):ReviewMarker[]|undefined{return this.context(id).replayMarkers}
  markerPosition(id:string):string{
   const c=this.context(id)
-  if(c.outputReady){
+  if(c.outputReady&&c.selectionPreview!=='reference'){
    const current=this.native.playbackSnapshot()
    if(current.id===id&&BigInt(current.generation)>=BigInt(c.nativeGeneration))return current.positionFrame
   }
@@ -93,7 +96,7 @@ export class PlaybackService {
   const job=this.analyses.snapshots().find(job=>job.id===c.analysisId)
   return {readonlyCapture:c.source.readonlyCapture,timeOffsetSeconds:c.timeOffsetSeconds,outputReady:c.outputReady,temporary:c.temporary,id:c.id,takeId:c.source.takeId,role:c.source.role,regionId:c.source.regionId,exportId:c.source.exportId,label:c.source.label,phase:c.phase,error:c.error,
    positionFrame:c.positionFrame,totalFrames:c.source.frames,sampleRate:c.source.sampleRate,channelCount:c.source.channelCount,
-    assetFormat:c.source.assetFormat,analysisError:job?.error||null,generation:c.generation,analysisId:c.analysisId,analysisPhase:c.temporary?'ready':job?.phase||'queued',selectionAnalysis:c.selectionAnalysis||this.analyses.snapshots().find(job=>job.id===c.selectionAnalysisId),gain:this.gain,loop:c.loop,follow:c.follow,selection:c.selection,
+    assetFormat:c.source.assetFormat,analysisError:job?.error||null,generation:c.generation,analysisId:c.analysisId,analysisPhase:c.temporary?'ready':job?.phase||'queued',selectionAnalysis:c.selectionAnalysis||this.analyses.snapshots().find(job=>job.id===c.selectionAnalysisId),gain:this.gain,loop:c.loop,follow:c.follow,selection:c.selection,selectionReference:c.selectionReference,selectionPreview:c.selectionPreview,
    startFrame:c.startFrame,endFrame:c.endFrame}
  }
   async openReplay(deviceId:string,info=this.native.replayFreeze(),timeOffsetSeconds=Number(info.captureStartFrame)/info.sampleRate,label='系统声音 · 历史',markers:ReviewMarker[]=[]):Promise<void>{
@@ -145,9 +148,32 @@ export class PlaybackService {
    if(c.temporary)throw Error('INVALID_ANALYSIS_SOURCE')
    this.useAnalysis(c.source,this.analyses.start(c.source))
   }
-  async play(id:string):Promise<void>{
+  async previewSelection(id:string,startFrame:string,endFrame:string):Promise<void>{
+   this.selection(id,startFrame,endFrame,false,true)
+   await this.play(id,'selection')
+  }
+  setSelectionReference(id:string):void{
+   const c=this.context(id)
+   if(!c.selection)throw Error('INVALID_SELECTION')
+   c.selectionReference={...c.selection};c.lastPreview='selection';this.changed()
+  }
+  async switchSelectionPreview(id:string):Promise<void>{
+   const c=this.context(id)
+   if(!c.selection||!c.selectionReference)throw Error('INVALID_SELECTION')
+   await this.play(id,c.lastPreview==='reference'?'selection':'reference')
+  }
+  async play(id:string,target?:PreviewTarget):Promise<void>{
    const c=this.context(id),operation=this.operation
-   if(c.phase==='ended'||BigInt(c.positionFrame)>=BigInt(c.source.frames))this.seek(id,c.loop&&c.selection?c.selection.startFrame:'0',false)
+   const range=target==='reference'?c.selectionReference:target==='selection'?c.selection:undefined
+   if(target&&!range)throw Error('INVALID_SELECTION')
+   if(!target&&(c.phase==='ended'||BigInt(c.positionFrame)>=BigInt(c.source.frames)))this.seek(id,c.loop&&c.selection?c.selection.startFrame:'0',false)
+   const wasPreview=Boolean(c.selectionPreview)
+   c.selectionPreview=target
+   if(target&&range){
+    c.loop=false;c.lastPreview=target
+    if(target==='selection')c.positionFrame=range.startFrame
+    c.generation=(BigInt(c.generation)+1n).toString()
+   }
    c.error=null;c.phase='preparing';this.changed()
    try{
     if(!c.outputReady){
@@ -156,31 +182,36 @@ export class PlaybackService {
      if(result.id!==c.id||result.totalFrames!==c.source.frames||result.format.sampleRate!==c.source.sampleRate||result.format.channelCount!==c.source.channelCount)throw Error('PLAYBACK_ASSET_CHANGED')
      c.outputReady=true;c.nativeGeneration=result.generation
      this.native.playbackVolume(this.gain)
-     c.nativeGeneration=this.native.playbackSeek(c.positionFrame,false,c.loop,c.selection?.startFrame||'0',c.selection?.endFrame||'0')
+     if(!range)c.nativeGeneration=this.native.playbackSeek(c.positionFrame,false,c.loop,c.selection?.startFrame||'0',c.selection?.endFrame||'0')
     }
-    c.desiredPlaying=true;this.native.playbackPlay();c.phase='buffering';this.changed()
+    if(range)c.nativeGeneration=this.native.playbackSeek(range.startFrame,true,false,'0','0',range.endFrame)
+    else if(wasPreview){
+     c.generation=(BigInt(c.generation)+1n).toString()
+     c.nativeGeneration=this.native.playbackSeek(c.positionFrame,true,false,'0','0')
+    }else this.native.playbackPlay()
+    c.desiredPlaying=true;c.phase='buffering';this.changed()
    }catch(error){
     if(operation!==this.operation||this.current!==c)return
-    await this.native.playbackClose();c.outputReady=false;c.desiredPlaying=false;c.phase='failed';c.error=String(error);this.changed();throw error
+    await this.native.playbackClose();c.outputReady=false;c.desiredPlaying=false;c.selectionPreview=undefined;c.phase='failed';c.error=String(error);this.changed();throw error
    }
   }
   async pause(id:string):Promise<void>{
    const c=this.context(id)
    if(c.outputReady){
     const raw=this.native.playbackSnapshot()
-    if(raw.id===c.id&&BigInt(raw.generation)>=BigInt(c.nativeGeneration))c.positionFrame=raw.positionFrame
+    if(c.selectionPreview!=='reference'&&raw.id===c.id&&BigInt(raw.generation)>=BigInt(c.nativeGeneration))c.positionFrame=raw.positionFrame
     c.desiredPlaying=false;c.outputReady=false
     await this.native.playbackClose()
    }
    if(this.current!==c)return
-   c.desiredPlaying=false;c.phase='paused';c.generation=(BigInt(c.generation)+1n).toString();this.changed()
+   c.desiredPlaying=false;c.selectionPreview=undefined;c.phase='paused';c.generation=(BigInt(c.generation)+1n).toString();this.changed()
   }
 seek(id:string,positionFrame:string,resume:boolean):void{
   const c=this.context(id),position=BigInt(positionFrame)
   if(position<0n||position>BigInt(c.source.frames))throw Error('PLAYBACK_POSITION_OUT_OF_RANGE')
   if(c.loop&&c.selection&&(position<BigInt(c.selection.startFrame)||position>=BigInt(c.selection.endFrame)))c.loop=false
   if(resume&&!c.outputReady)throw Error('PLAYBACK_OUTPUT_NOT_OPEN')
-   c.generation=(BigInt(c.generation)+1n).toString()
+   c.selectionPreview=undefined;c.generation=(BigInt(c.generation)+1n).toString()
    if(c.outputReady)c.nativeGeneration=this.native.playbackSeek(positionFrame,resume,c.loop,c.selection?.startFrame||'0',c.selection?.endFrame||'0')
   const viewStart=BigInt(c.startFrame),viewEnd=BigInt(c.endFrame),span=viewEnd-viewStart,total=BigInt(c.source.frames)
   if(span>0n&&(position<viewStart||position>viewEnd)){
@@ -190,7 +221,7 @@ seek(id:string,positionFrame:string,resume:boolean):void{
   c.positionFrame=positionFrame;c.desiredPlaying=resume;c.phase=resume?'buffering':'paused';this.changed()
  }
  volume(id:string,gain:number):void{const c=this.context(id);if(c.outputReady)this.native.playbackVolume(gain);this.gain=gain;this.changed()}
-  selection(id:string,startFrame:string,endFrame:string,loop:boolean):void{
+  selection(id:string,startFrame:string,endFrame:string,loop:boolean,preview=false):void{
   const c=this.context(id),start=BigInt(startFrame),end=BigInt(endFrame)
   if(start<0n||end<=start||end>BigInt(c.source.frames))throw Error('INVALID_SELECTION')
   const changed=c.selection?.startFrame!==startFrame||c.selection?.endFrame!==endFrame
@@ -202,7 +233,9 @@ seek(id:string,positionFrame:string,resume:boolean):void{
    if(c.selectionAnalysisId){this.analyses.release(c.selectionAnalysisId,true)}
    c.selectionAnalysisId=this.analyses.start({...c.source,range:{startFrame,endFrame},frames:(end-start).toString(),label:c.source.label+' · 选区'});this.analyses.retain(c.selectionAnalysisId)
   }
-     const raw=c.outputReady?this.native.playbackSnapshot():undefined
+   if(changed||preview)c.lastPreview='selection'
+   if(preview)return
+   const raw=c.outputReady?this.native.playbackSnapshot():undefined
    const positionFrame=raw&&raw.id===c.id&&BigInt(raw.generation)>=BigInt(c.nativeGeneration)?raw.positionFrame:c.positionFrame
    if(raw?.phase==='ended')c.desiredPlaying=false
    const position=BigInt(positionFrame),inside=position>=start&&position<end
@@ -234,7 +267,7 @@ seek(id:string,positionFrame:string,resume:boolean):void{
   if(start<0n||end<=start||end>BigInt(c.source.frames)||!Number.isInteger(width)||width<1||width>2400)throw Error('INVALID_FILE_WINDOW')
   c.startFrame=startFrame;c.endFrame=endFrame;c.width=width;c.follow=false;c.viewGeneration++;c.timeline=undefined;this.changed()
  }
- follow(id:string,enabled:boolean):void{const c=this.context(id);c.follow=enabled;if(enabled){const position=BigInt(c.positionFrame),span=BigInt(c.endFrame)-BigInt(c.startFrame),total=BigInt(c.source.frames);let start=position-span/4n;if(start<0n)start=0n;if(start+span>total)start=total-span;c.startFrame=start.toString();c.endFrame=(start+span).toString();c.viewGeneration++;c.timeline=undefined}this.changed()}
+ follow(id:string,enabled:boolean):void{const c=this.context(id);c.follow=enabled;if(enabled&&!c.selectionPreview){const position=BigInt(c.positionFrame),span=BigInt(c.endFrame)-BigInt(c.startFrame),total=BigInt(c.source.frames);let start=position-span/4n;if(start<0n)start=0n;if(start+span>total)start=total-span;c.startFrame=start.toString();c.endFrame=(start+span).toString();c.viewGeneration++;c.timeline=undefined}this.changed()}
  async sample():Promise<(NativeMeterSnapshot&{instruments?:InstrumentPacket;playback:NativePlaybackSnapshot;fileView:FileView})|undefined>{
   const c=this.current
   if(!c||!c.ready||c.readError||this.sampling)return
@@ -248,7 +281,7 @@ seek(id:string,positionFrame:string,resume:boolean):void{
      if(raw.phase==='ended'||raw.phase==='failed')c.desiredPlaying=false
      const phase=raw.phase==='playing'&&!c.desiredPlaying?'paused':raw.phase==='paused'&&c.desiredPlaying?'buffering':raw.phase
      if(phase!==c.phase||raw.error!==c.error){c.phase=phase;c.error=raw.error;this.changed()}
-     c.last=raw;c.positionFrame=raw.positionFrame;c.nativeGeneration=raw.generation
+     c.last=raw;if(c.selectionPreview!=='reference')c.positionFrame=raw.positionFrame;c.nativeGeneration=raw.generation
      native={...raw,generation:c.generation,phase}
     }else{
      // Inspection has no output clock. Measurements below still come from the actual cache.
@@ -258,7 +291,7 @@ seek(id:string,positionFrame:string,resume:boolean):void{
       loopStart:c.selection?.startFrame||'0',loopEnd:c.selection?.endFrame||'0',loops:'0',outputRate:0,outputChannels:0,bufferFrames:0,paddingFrames:0,queueDepth:0,queueHighWater:0,
       playing:false,loop:c.loop,clockAccurate:false,rawModeApplied:false}
     }
-if(c.follow&&native.playing&&(BigInt(native.positionFrame)<BigInt(c.startFrame)||BigInt(native.positionFrame)>=BigInt(c.endFrame))){this.follow(c.id,true);return}
+if(c.follow&&!c.selectionPreview&&native.playing&&(BigInt(native.positionFrame)<BigInt(c.startFrame)||BigInt(native.positionFrame)>=BigInt(c.endFrame))){this.follow(c.id,true);return}
    const generation=c.generation,job=this.analyses.snapshots().find(job=>job.id===c.analysisId)
    let metrics=emptyMetrics(c.source.channelCount)
    if(c.temporary){
@@ -282,7 +315,7 @@ if(c.follow&&native.playing&&(BigInt(native.positionFrame)<BigInt(c.startFrame)|
    if(this.current!==c||c.generation!==generation||c.viewGeneration!==viewGeneration)return
    const instruments=await this.instrumentQuery?.(c.temporary?{kind:'replay',...c.replayInfo!,sampleRate:c.source.sampleRate,positionFrame:native.positionFrame}:{kind:'file',identity:c.analysisId,sources:c.source.sources.map(nativeFilePath),sampleRate:c.source.sampleRate,positionFrame:native.positionFrame,...c.source.decodeRange})
    if(this.current!==c||c.generation!==generation||c.viewGeneration!==viewGeneration)return
-   const fileView:FileView={timeOffsetSeconds:c.timeOffsetSeconds,temporary:c.temporary,totalFrames:c.source.frames,startFrame:c.startFrame,endFrame:c.endFrame,selection:c.selection,
+   const fileView:FileView={cursorFrame:c.selectionPreview==='reference'?c.positionFrame:undefined,timeOffsetSeconds:c.timeOffsetSeconds,temporary:c.temporary,totalFrames:c.source.frames,startFrame:c.startFrame,endFrame:c.endFrame,selection:c.selection,
      playingIntent:c.desiredPlaying,analysisId:c.analysisId,analysisError:job?.error||null,analysisPhase:c.temporary?'ready':job?.phase||'queued',selectionAnalysis:c.selectionAnalysis||this.analyses.snapshots().find(job=>job.id===c.selectionAnalysisId),wholeFileIntegrated:metrics.wholeFileIntegrated}
    return {instruments,protocolVersion:1,sourceKind:'file',sourceId:c.id,epochId:'0',measurementEpoch:'0',measurementConfigId,active:native.playing,error:native.error,
     format:native.format,positionFrame:native.positionFrame,measurementFrames:native.positionFrame,levelIndexFrame:metrics.levelIndexFrame,loudnessIndexFrame:metrics.loudnessIndexFrame,

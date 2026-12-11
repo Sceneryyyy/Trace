@@ -20,7 +20,7 @@ class Native {
  playbackSnapshot(){return {...this.s}}
  playbackPlay(){this.s.phase='playing';this.s.playing=true;return this.playbackSnapshot()}
  playbackPause(){this.s.phase='paused';this.s.playing=false;return this.playbackSnapshot()}
- playbackSeek(position,resume,loop,a,b){this.s={...this.s,generation:String(Number(this.s.generation)+1),positionFrame:position,phase:resume?'playing':'paused',playing:resume,loop,loopStart:a,loopEnd:b};return this.s.generation}
+ playbackSeek(position,resume,loop,a,b,stopFrame){this.stopFrame=stopFrame;this.s={...this.s,generation:String(Number(this.s.generation)+1),positionFrame:position,phase:resume?'playing':'paused',playing:resume,loop,loopStart:a,loopEnd:b};return this.s.generation}
  playbackVolume(value){this.gain=value}
 }
 class Analysis {
@@ -70,6 +70,37 @@ test('output failure preserves readable history and old source commands are reje
  const {service,native,id}=await setup();native.playbackOpen=async()=>{throw Error('OUTPUT_UNAVAILABLE')};await assert.rejects(service.play(id),/OUTPUT_UNAVAILABLE/);assert.equal((await service.sample()).integratedToCursor.value,-25);assert.match(service.view().error,/OUTPUT_UNAVAILABLE/)
  await service.close();assert.throws(()=>service.seek(id,'1',false),/STALE_PLAYBACK_SOURCE/)
 })
+test('selection previews alternate independent ranges and keep the reference and candidate view',async()=>{
+ const {service,native,id}=await setup()
+ const a={startFrame:'48001',endFrame:'49001'},b={startFrame:'340001',endFrame:'350001'},third={startFrame:'360001',endFrame:'370001'}
+ const preview=range=>service.previewSelection(id,range.startFrame,range.endFrame)
+ await preview(a)
+ assert.deepEqual([native.s.positionFrame,native.stopFrame,native.s.loop],[a.startFrame,a.endFrame,false])
+ native.s.positionFrame=a.endFrame;native.s.phase='ended';native.s.playing=false;await service.sample();await service.pause(id)
+ service.setSelectionReference(id)
+ service.window(id,'330000','380000',800);service.follow(id,true)
+ await preview(b)
+ const candidate=service.view()
+ await service.switchSelectionPreview(id)
+ assert.deepEqual([native.s.positionFrame,native.stopFrame],[a.startFrame,a.endFrame])
+ const heard=await service.sample()
+ assert.equal(heard.positionFrame,a.startFrame)
+ assert.equal(heard.fileView.cursorFrame,b.startFrame)
+ assert.equal(service.markerPosition(id),b.startFrame)
+ assert.deepEqual([heard.fileView.startFrame,heard.fileView.endFrame,heard.fileView.selection],[candidate.startFrame,candidate.endFrame,b])
+ await service.switchSelectionPreview(id)
+ assert.deepEqual([native.s.positionFrame,native.stopFrame],[b.startFrame,b.endFrame])
+ await preview(third)
+ await service.switchSelectionPreview(id)
+ assert.deepEqual([native.s.positionFrame,native.stopFrame],[a.startFrame,a.endFrame])
+ native.s.positionFrame=a.endFrame;await service.pause(id)
+ assert.equal(service.view().positionFrame,third.startFrame)
+ assert.deepEqual(service.view().selection,third)
+ await service.open({...source,takeId:'other'},'device')
+ assert.equal(service.view().selectionReference,undefined)
+ await assert.rejects(service.switchSelectionPreview(id),/STALE_PLAYBACK_SOURCE/)
+})
+
 test('FILE IPC rejects unbounded ranges and arbitrary path arguments',()=>{
  const request=(command,payload)=>({protocolVersion:1,requestId:'test',expectedStateRevision:0,command,payload})
  assert.equal(validateRequest(request('file.open',{takeId:'take',role:'source'})).command,'file.open')
@@ -77,6 +108,9 @@ test('FILE IPC rejects unbounded ranges and arbitrary path arguments',()=>{
  for(const payload of [{playbackId:'p',positionFrame:'-1',resume:false},{playbackId:'p',positionFrame:'18446744073709551616',resume:false},{playbackId:'p',positionFrame:'0',resume:false,path:'private.wav'}])assert.throws(()=>validateRequest(request('playback.seek',payload)))
  assert.throws(()=>validateRequest(request('file.open',{path:'private.wav',role:'source'})))
  assert.throws(()=>validateRequest(request('playback.selection',{playbackId:'p',startFrame:'12',endFrame:'12',loop:true})))
+ assert.equal(validateRequest(request('playback.previewSelection',{playbackId:'p',startFrame:'12',endFrame:'13'})).command,'playback.previewSelection')
+ assert.throws(()=>validateRequest(request('playback.previewSelection',{playbackId:'p',startFrame:'12',endFrame:'13',loop:true})))
+ assert.throws(()=>validateRequest(request('playback.switchSelectionPreview',{playbackId:'p',startFrame:'12',endFrame:'13'})))
  assert.throws(()=>validateRequest(request('playback.volume',{playbackId:'p',gain:Infinity})))
 })
 

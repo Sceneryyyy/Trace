@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "checkedAt": "2026-12-10T03:35:48Z",
-  "packageLockSha256": "efac50a4f516fa20f0bbda915089398a10c04bb82b29c7d0593e7b7da0852642",
+  "checkedAt": "2026-12-10T07:54:45Z",
+  "packageLockSha256": "e3545c87e32dce68a86b2ca657de5cab1513b3b498b076b08a46c1e91d68186f",
   "releaseReady": false,
   "npmDependencyGateReady": true,
   "allDependencies": {
@@ -21,7 +21,7 @@
     "total": 0
   },
   "scope": "Full npm advisory gate plus pinned Trace-source-codec provenance. Codec/Microsoft component security, licensing and physical release acceptance remain separate.",
-  "inventorySource": "Trace v0.3.7. Full and production registry audits passed after the root version update.",
+  "inventorySource": "Trace v0.4.0. Full and production registry audits passed after the root version update.",
   "directToolchain": {
     "@electron/asar": "4.3.4",
     "@types/node": "24.12.0",

@@ -80,8 +80,8 @@ Napi::Value play(const Napi::CallbackInfo& info){return guard(info,[&]()->Napi::
 Napi::Value pause(const Napi::CallbackInfo& info){return guard(info,[&]()->Napi::Value{if(info.Length())throw std::runtime_error("INVALID_PLAYBACK_PAUSE");playback().pause();return object(info.Env(),playback().snapshot());});}
 Napi::Value seek(const Napi::CallbackInfo& info){
     return guard(info,[&]()->Napi::Value{
-        if(info.Length()!=5||!info[1].IsBoolean()||!info[2].IsBoolean())throw std::runtime_error("INVALID_PLAYBACK_SEEK");
-        const auto generation=playback().seek(frame(info[0]),info[1].As<Napi::Boolean>().Value(),info[2].As<Napi::Boolean>().Value(),frame(info[3]),frame(info[4]));
+        if((info.Length()!=5&&info.Length()!=6)||!info[1].IsBoolean()||!info[2].IsBoolean())throw std::runtime_error("INVALID_PLAYBACK_SEEK");
+        const auto generation=playback().seek(frame(info[0]),info[1].As<Napi::Boolean>().Value(),info[2].As<Napi::Boolean>().Value(),frame(info[3]),frame(info[4]),info.Length()==6?frame(info[5]):0);
         return Napi::String::New(info.Env(),std::to_string(generation));
     });
 }

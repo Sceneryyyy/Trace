@@ -121,7 +121,7 @@ struct Playback::Impl {
                     uint32_t done=0;
                     while(done<target){
                         const auto position=active.fileFrame(stream+done);
-                        const auto end=active.loop?active.loopEnd:active.totalFrames;
+                        const auto end=active.loop?active.loopEnd:active.endFrame();
                         const auto count=static_cast<uint32_t>(std::min<uint64_t>(target-done,end-position));
                         sequence->seek(position);
                         if(sequence->read(block->samples.data()+done*channels,count)!=count)throw std::runtime_error("PLAYBACK_FILE_TRUNCATED");
@@ -210,7 +210,7 @@ struct Playback::Impl {
                 const auto presented=playbackMulDiv(value.clockPosition,rate,value.clockFrequency);
                 value.presentedStreamFrames=std::min(presented,value.submittedFrames);
                 value.positionFrame=active.fileFrame(value.presentedStreamFrames);value.loops=active.loopsAt(value.presentedStreamFrames);
-                const bool ended=!active.loop&&value.presentedStreamFrames>=active.totalFrames-active.position;
+                const bool ended=active.remaining(value.presentedStreamFrames)==0;
                 if(running&&ended){check(client->Stop(),"PLAYBACK_END_STOP_FAILED");running=false;
                     std::lock_guard<std::mutex> lock(command);if(requested.generation==active.generation)wanted=false;
                 }else if(running&&presented>value.submittedFrames)throw std::runtime_error("PLAYBACK_UNDERRUN");
@@ -283,10 +283,10 @@ void Playback::pause(){
     if(!impl_->accepting)throw std::runtime_error("PLAYBACK_NOT_OPEN");
     {std::lock_guard<std::mutex> lock(impl_->command);impl_->wanted=false;}SetEvent(impl_->control.value);
 }
-uint64_t Playback::seek(uint64_t position,bool resume,bool loop,uint64_t loopStart,uint64_t loopEnd){
+uint64_t Playback::seek(uint64_t position,bool resume,bool loop,uint64_t loopStart,uint64_t loopEnd,uint64_t stopFrame){
     if(!impl_->accepting)throw std::runtime_error("PLAYBACK_NOT_OPEN");
     std::lock_guard<std::mutex> lock(impl_->command);
-    PlaybackPlan plan{impl_->nextGeneration+1,position,impl_->total.load(),loopStart,loopEnd,loop};plan.validate();
+    PlaybackPlan plan{impl_->nextGeneration+1,position,impl_->total.load(),loopStart,loopEnd,loop,stopFrame};plan.validate();
     impl_->nextGeneration=plan.generation;impl_->requested=plan;impl_->wanted=resume;SetEvent(impl_->control.value);return plan.generation;
 }
 void Playback::volume(float gain){

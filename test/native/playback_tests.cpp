@@ -24,6 +24,14 @@ int main(){
    REQUIRE(plan.fileFrame(0)==96001&&plan.fileFrame(47999)==144000&&plan.remaining(47999)==48000);
    REQUIRE(plan.fileFrame(UINT64_MAX)==192000&&plan.remaining(UINT64_MAX)==0);
   }},
+  {"one-shot range clamps the presented position and rejects invalid bounds",[]{
+   Trace::PlaybackPlan plan{8,96001,192000,0,0,false,96002};plan.validate();
+   REQUIRE(plan.fileFrame(0)==96001&&plan.remaining(0)==1);
+   REQUIRE(plan.fileFrame(UINT64_MAX)==96002&&plan.remaining(1)==0&&plan.loopsAt(UINT64_MAX)==0);
+   for(const auto invalid:{Trace::PlaybackPlan{1,8,10,0,0,false,8},Trace::PlaybackPlan{1,8,10,0,0,false,11},Trace::PlaybackPlan{1,8,10,8,10,true,9}}){
+    bool failed=false;try{invalid.validate();}catch(...){failed=true;}REQUIRE(failed);
+   }
+  }},
   {"loop mapping uses submitted stream order and repeated wraps",[]{
    Trace::PlaybackPlan plan{11,130,1000,100,160,true};plan.validate();
    REQUIRE(plan.fileFrame(0)==130&&plan.fileFrame(29)==159&&plan.fileFrame(30)==100);

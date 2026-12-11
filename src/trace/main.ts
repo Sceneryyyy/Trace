@@ -320,7 +320,7 @@ function publishInspectionSample():void{
       current.generation!==snapshot.playback.generation||current.startFrame!==snapshot.fileView.startFrame||
       current.endFrame!==snapshot.fileView.endFrame)return
     if(snapshot.instruments&&snapshot.instruments.configKey!==instrumentConfigKey(state.instrumentSettings||defaultInstrumentSettings))return
-    references?.observe({...current,positionFrame:snapshot.positionFrame});if(referenceVisible())referenceSpectrum?.request(snapshot,state.instrumentSettings||defaultInstrumentSettings)
+    references?.observe({...current,positionFrame:snapshot.fileView.cursorFrame??snapshot.positionFrame});if(referenceVisible())referenceSpectrum?.request(snapshot,state.instrumentSettings||defaultInstrumentSettings)
     sendRenderer('trace:snapshot',{...snapshot,...latestRecordingFrame,eventSequence:++snapshotSequence,stateRevision:state.revision})
     if(playback.outputActive()&&['ended','failed'].includes(current.phase)&&!finishingOutput){
       finishingOutput=true
@@ -968,24 +968,43 @@ async function dispatch(request:Request):Promise<Reply>{
         if(!playback.active())throw Error('FILE_MODE_NOT_ACTIVE')
         await closeInspection();break
       case 'playback.play':
+      case 'playback.previewSelection':
+      case 'playback.switchSelectionPreview': {
         if(recordings.busy())throw Error('RECORDING_ACTIVE')
         if(playback.view()?.id!==request.payload.playbackId)throw Error('STALE_PLAYBACK_SOURCE')
-        engine.stop();update({active:false,error:null})
-        try{await playback.play(request.payload.playbackId as string)}catch(error){resumeInput();throw error}
+        const id=request.payload.playbackId as string
+        if(!playback.outputActive()){engine.stop();update({active:false,error:null})}
+        try{
+          if(request.command==='playback.previewSelection'){
+            await playback.previewSelection(id,request.payload.startFrame as string,request.payload.endFrame as string)
+            await updateReferenceSelection()
+          }else if(request.command==='playback.switchSelectionPreview')await playback.switchSelectionPreview(id)
+          else await playback.play(id)
+        }catch(error){resumeInput();throw error}
         break
+      }
+      case 'playback.setSelectionReference':
+        if(recordings.busy())throw Error('RECORDING_ACTIVE')
+        playback.setSelectionReference(request.payload.playbackId as string);break
       case 'playback.pause':
         await playback.pause(request.payload.playbackId as string);resumeInput();break
       case 'playback.seek':
         if(playback.outputActive())await playback.pause(request.payload.playbackId as string)
         playback.seek(request.payload.playbackId as string,request.payload.positionFrame as string,false);resumeInput();break
       case 'playback.volume':{const id=request.payload.playbackId as string,slot=references.activeSlot,gain=request.payload.gain as number;if(playback.view()?.id!==id)throw Error('STALE_PLAYBACK_SOURCE');playback.volume(id,slot?references.setAuditionVolume(slot,gain):gain);break}
-      case 'playback.clearSelection':playback.clearSelection(request.payload.playbackId as string);await updateReferenceSelection();break
+      case 'playback.clearSelection':
+      case 'playback.selection': {
+        const id=request.payload.playbackId as string
+        if(playback.view()?.id===id&&playback.view()?.selectionPreview){await playback.pause(id);resumeInput()}
+        if(request.command==='playback.clearSelection')playback.clearSelection(id)
+        else playback.selection(id,request.payload.startFrame as string,request.payload.endFrame as string,request.payload.loop as boolean)
+        await updateReferenceSelection();break
+      }
       case 'playback.retryAnalysis':
         if(recordings.busy())throw Error('RECORDING_ACTIVE')
         if(playback.view()?.id!==request.payload.playbackId)throw Error('STALE_PLAYBACK_SOURCE')
         if(playback.outputActive()){await playback.pause(request.payload.playbackId as string);resumeInput()}
         playback.retryAnalysis(request.payload.playbackId as string);break
-      case 'playback.selection':playback.selection(request.payload.playbackId as string,request.payload.startFrame as string,request.payload.endFrame as string,request.payload.loop as boolean);await updateReferenceSelection();break
       case 'playback.follow':playback.follow(request.payload.playbackId as string,request.payload.enabled as boolean);break
       case 'playback.window':playback.window(request.payload.playbackId as string,request.payload.startFrame as string,request.payload.endFrame as string,request.payload.pixelWidth as number);break
       case 'export.start':{

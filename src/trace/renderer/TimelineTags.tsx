@@ -160,7 +160,7 @@ export function TimelineTags({file,recording,busy,blocked,request,manage,onNavig
  const add=useCallback((loop:boolean)=>{
   if(!editable||busy||blocked||inFlight.current||loop&&!file.selection)return
   const snap=getSnapshot()
-  const position=snap?.sourceId===id&&snap.playback?.generation===file.generation?snap.positionFrame:file.positionFrame
+  const position=snap?.sourceId===id&&snap.playback?.generation===file.generation?(snap.fileView?.cursorFrame??snap.positionFrame):file.positionFrame
   const last=BigInt(file.totalFrames)-1n
   if(last<0n)return
   const startFrame=loop?file.selection!.startFrame:BigInt(position)>last?String(last):position
@@ -229,8 +229,13 @@ export function TimelineTags({file,recording,busy,blocked,request,manage,onNavig
    {pending||status?<small role="status">{pending?'正在处理标记…':status}</small>:null}
    {hasTrack&&<div className="timeline-selection-tools" role="group" aria-label="选区与循环">
     <button type="button" aria-pressed={!selectionMode} disabled={timelineDisabled} title="拖动图表定位游标" onClick={()=>setSelectionMode(false)}>定位</button>
-    <button type="button" aria-pressed={selectionMode} disabled={timelineDisabled} title="拖动图表建立选区，也可用 Shift＋拖动" onClick={()=>setSelectionMode(true)}>选区</button>
+    <button type="button" aria-pressed={selectionMode} disabled={timelineDisabled} title={file.temporary?'拖动图表建立选区，也可用 Shift＋拖动':'拖动波形并松开，试听选区一次'} onClick={()=>setSelectionMode(true)}>选区</button>
     <span className="timeline-selection-range" aria-label="选区范围">{file.selection?`${rulerLabel(Number(file.selection.startFrame)/file.sampleRate+offset)} – ${rulerLabel(Number(file.selection.endFrame)/file.sampleRate+offset)}`:'无选区'}</span>
+    {!file.temporary&&<>
+     <button type="button" disabled={timelineDisabled||recording||!file.selection||Boolean(file.selectionPreview)} onClick={()=>run('playback.setSelectionReference',{playbackId:file.id})}>设为参照</button>
+     {file.selectionReference&&<button type="button" aria-keyshortcuts="]" disabled={timelineDisabled||recording||!file.selection} title={`参照 ${rulerLabel(Number(file.selectionReference.startFrame)/file.sampleRate)} – ${rulerLabel(Number(file.selectionReference.endFrame)/file.sampleRate)}`} onClick={()=>run('playback.switchSelectionPreview',{playbackId:file.id})}>切换回听 <kbd>]</kbd></button>}
+     {file.selectionPreview&&<span className="timeline-selection-range" role="status">{file.selectionPreview==='reference'?'正在回听参照':'正在回听选区'}</span>}
+    </>}
     <button type="button" className="loop-button" aria-pressed={file.loop} disabled={timelineDisabled||!file.selection} onClick={()=>file.selection&&run('playback.selection',{playbackId:file.id,...file.selection,loop:!file.loop})}>循环</button>
     <button type="button" disabled={timelineDisabled||!file.selection} title="清除选区（Ctrl+D）" onClick={()=>run('playback.clearSelection',{playbackId:file.id})}>清除选区</button>
    </div>}

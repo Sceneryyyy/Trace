@@ -34,7 +34,7 @@ function timelineKey(event:KeyboardEvent<HTMLElement>,value:bigint,max:bigint,st
 type OverviewProps={file:PlaybackView;disabled:boolean;seek:(frame:string)=>void;children:ReactNode}
 export function OverviewRuler({file,disabled,seek,children}:OverviewProps){
  const total=BigInt(file.totalFrames)
- const position=useSnapshotSelector(snapshot=>snapshot?.sourceKind==='file'&&snapshot.sourceId===file.id&&snapshot.playback?.generation===file.generation?snapshot.positionFrame:file.positionFrame)
+ const position=useSnapshotSelector(snapshot=>snapshot?.sourceKind==='file'&&snapshot.sourceId===file.id&&snapshot.playback?.generation===file.generation?(snapshot.fileView?.cursorFrame??snapshot.positionFrame):file.positionFrame)
  const positionFrame=clampFrame(BigInt(position),total)
  const second=BigInt(file.sampleRate)
  const time=(frame:bigint)=>Number(frame)/file.sampleRate+(file.timeOffsetSeconds??0)

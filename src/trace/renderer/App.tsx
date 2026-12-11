@@ -120,7 +120,7 @@ export default function App(): React.JSX.Element {
     if(state.capturePreview)setBrowsingFiles(true)
   },[state.captureOpenedId])
   const command=useCallback((name: Command, payload: Record<string, unknown> = {},valid?:()=>boolean): Promise<unknown> => {
-    if(!valid&&['record.start','record.chooseDirectory','devices.select','file.open','file.close','view.live','live.replay','reference.activate','reference.set','reference.clear','playback.play','playback.pause','playback.seek','library.remove','imports.remove','imports.relocate','imports.prepare','library.clearCache','imports.clearCache'].includes(name))libraryPlayback.current?.cancel()
+    if(!valid&&['record.start','record.chooseDirectory','devices.select','file.open','file.close','view.live','live.replay','reference.activate','reference.set','reference.clear','playback.play','playback.previewSelection','playback.switchSelectionPreview','playback.pause','playback.seek','library.remove','imports.remove','imports.relocate','imports.prepare','library.clearCache','imports.clearCache'].includes(name))libraryPlayback.current?.cancel()
     const independent=['markers.list','capture.export','capture.cancel','capture.slice','app.exportDiagnostics','app.feedback','app.rendererFault','app.reloadUI','imports.refresh','imports.cancel','report.get','report.cancel','preferences.retry','library.storage','export.describe','app.diagnostics'].includes(name)
     const execute=async()=>{
       if(valid&&!valid())return
@@ -212,7 +212,7 @@ export default function App(): React.JSX.Element {
   const run = useCallback((name: Command, payload?: Record<string, unknown>): void => {
     if(name==='playback.window'&&payload){changeWindow(payload);return}
     if(['reference.activate','file.open','file.close','view.live','record.start','playback.seek','playback.follow'].includes(name)){latest.current.delete('window');setWindowDraft(null)}
-    if(['reference.activate','file.open','file.close','view.live','record.start','playback.seek','playback.retryAnalysis','playback.clearSelection'].includes(name)){latest.current.delete('inspect');latest.current.delete('seek');presentation.cancel()}
+    if(['reference.activate','file.open','file.close','view.live','record.start','playback.seek','playback.retryAnalysis','playback.clearSelection','playback.previewSelection','playback.switchSelectionPreview'].includes(name)){latest.current.delete('inspect');latest.current.delete('seek');presentation.cancel()}
      if(name==='view.live')setRecordWindow({mode:'follow',start:'0',end:'0'})
      command(name, payload).catch(() => {})
   },[changeWindow,command,presentation])
@@ -250,6 +250,9 @@ export default function App(): React.JSX.Element {
         event.preventDefault();if(file?.selection)run('playback.clearSelection',{playbackId:file.id});return
       }
       if(event.ctrlKey||event.altKey||event.metaKey||event.repeat)return
+      if(event.code==='BracketRight'&&!event.shiftKey&&file?.selection&&file.selectionReference&&!current.current.currentRecord&&!(libraryOpen&&libraryNarrow)&&!target?.closest('.library-panel,[role="menu"]')){
+        event.preventDefault();run('playback.switchSelectionPreview',{playbackId:file.id});return
+      }
       if(event.code==='Space'&&file&&!current.current.currentRecord){
         if(target?.closest('button,summary,a[href],[role="button"],[role="tab"],[role="menuitem"],[role="checkbox"],[role="radio"]'))return
         event.preventDefault();togglePlayback();return
@@ -267,7 +270,7 @@ export default function App(): React.JSX.Element {
       }
     }
     window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)
-  },[run,togglePlayback,changeWindow,reportOpen,fileLanding,browsingFiles])
+  },[run,togglePlayback,changeWindow,reportOpen,fileLanding,libraryOpen,libraryNarrow])
 
   const file=state.playback&&windowDraft?.id===state.playback.id?{...state.playback,startFrame:windowDraft.startFrame,endFrame:windowDraft.endFrame,follow:false}:state.playback
   const markerKeys={shortcuts:state.markerShortcuts,globalActive:state.markerShortcuts?.global&&!state.markerShortcutConflict,shortcutResult:state.markerShortcutResult}
@@ -307,10 +310,14 @@ export default function App(): React.JSX.Element {
   const multiRegion=(state.currentRecord?.regionCount||0)>1
   const history=Boolean(file?.temporary)
   const isVisible=useCallback(()=>current.current.windowVisible!==false&&!reportOpen&&!fileLanding,[reportOpen,fileLanding])
-  const inspectAt=useCallback((source:MeterSnapshot|null,positionFrame:string,selectionEndFrame?:string):void=>{
+  const inspectAt=useCallback((source:MeterSnapshot|null,positionFrame:string,selectionEndFrame?:string,preview=false):void=>{
     if(!source)return
     if(source.sourceKind==='file'){
-      if(selectionEndFrame)run('playback.selection',{playbackId:source.sourceId,startFrame:positionFrame,endFrame:selectionEndFrame,loop:current.current.playback?.loop||false})
+      if(selectionEndFrame){
+        const range={playbackId:source.sourceId,startFrame:positionFrame,endFrame:selectionEndFrame}
+        if(preview&&!current.current.currentRecord)run('playback.previewSelection',range)
+        else run('playback.selection',{...range,loop:current.current.playback?.loop||false})
+      }
       else{latest.current.delete('window');setWindowDraft(null);queueLatest('seek','playback.seek',{playbackId:source.sourceId,positionFrame,resume:false})}
     }else{
       const axis=source.timelineWindow;if(!axis)return

@@ -108,7 +108,7 @@ interface TimelineInstrumentProps extends TimeSpanCallbacks{
  onSelectionMode:(value:boolean)=>void
  target:DisplaySettings
  targets:TargetSettings
- inspectAt:(source:MeterSnapshot|null,positionFrame:string,selectionEndFrame?:string)=>void
+ inspectAt:(source:MeterSnapshot|null,positionFrame:string,selectionEndFrame?:string,preview?:boolean)=>void
  run:(name:Command,payload?:Record<string,unknown>)=>void
 }
 export const TimelineInstrument=memo(function TimelineInstrument(props:TimelineInstrumentProps){
@@ -123,7 +123,7 @@ export const TimelineInstrument=memo(function TimelineInstrument(props:TimelineI
  const timelineProps={
   kind,traces,selectionMode,controls,snapshot:displaySnapshot,seconds,gain,target,targets,
   onSeek:(position:string,_resume:boolean,source:MeterSnapshot|null)=>inspectAt(source,position),
-  onSelection:(startFrame:string,endFrame:string,source:MeterSnapshot|null)=>inspectAt(source,startFrame,endFrame),
+  onSelection:(startFrame:string,endFrame:string,source:MeterSnapshot|null,preview:boolean)=>inspectAt(source,startFrame,endFrame,preview),
   onWindow:(startFrame:string,endFrame:string)=>{if(file)changeWindow({playbackId:file.id,startFrame,endFrame,pixelWidth:900});else if(isRecording)setTimeSpan(Math.max(5,Math.min(60,Number(BigInt(endFrame)-BigInt(startFrame))/1e9)))},
   onGain:(value:number)=>changeDisplay('gain',value),
   onSeconds:setTimeSpan,
@@ -173,7 +173,7 @@ export const TargetStripContainer=memo(function TargetStripContainer({inputs,set
  return <TargetStrip settings={settings} summary={targetSummary} current={view.numberMetrics} scope={targetScope} duration={targetDuration} configure={configure}/>
 })
 
-export const WorkbenchSourceBar=memo(function WorkbenchSourceBar({inputs,file,busy,run,inspectAt,changeWindow,changeDisplay,setRecordWindow,isRecording}:TimeSpanCallbacks&{inputs:ViewInputs;busy:boolean;run:(name:Command,payload?:Record<string,unknown>)=>void;inspectAt:(source:MeterSnapshot|null,positionFrame:string,selectionEndFrame?:string)=>void}){
+export const WorkbenchSourceBar=memo(function WorkbenchSourceBar({inputs,file,busy,run,inspectAt,changeWindow,changeDisplay,setRecordWindow,isRecording}:TimeSpanCallbacks&{inputs:ViewInputs;busy:boolean;run:(name:Command,payload?:Record<string,unknown>)=>void;inspectAt:(source:MeterSnapshot|null,positionFrame:string,selectionEndFrame?:string,preview?:boolean)=>void}){
  const view=useDerivedView(inputs)
  const workbenchFile=view.workbenchFile,displaySnapshot=view.displaySnapshot
  const workbenchRun=(name:Command,payload?:Record<string,unknown>)=>{
@@ -190,7 +190,7 @@ export const WorkbenchSourceBar=memo(function WorkbenchSourceBar({inputs,file,bu
 
 export const TransportElapsed=memo(function TransportElapsed({inputs,isRecording,file}:{inputs:ViewInputs;isRecording:boolean;file:PlaybackView|null|undefined}){
  const view=useDerivedView(inputs)
- return <div className="elapsed"><span>{isRecording?'录音时长':'游标位置'}</span><strong>{isRecording&&view.view?timecodeNs(view.view.durationNs):timecode(String(Math.round((Number(view.displaySnapshot?.positionFrame||'0')/(view.displaySnapshot?.timelineRate||view.displaySnapshot?.format.sampleRate||view.format?.sampleRate||48000)+(file?.timeOffsetSeconds||0))*1000)),1000)}</strong></div>
+ return <div className="elapsed"><span>{isRecording?'录音时长':'游标位置'}</span><strong>{isRecording&&view.view?timecodeNs(view.view.durationNs):timecode(String(Math.round((Number(view.displaySnapshot?.fileView?.cursorFrame??view.displaySnapshot?.positionFrame??'0')/(view.displaySnapshot?.timelineRate||view.displaySnapshot?.format.sampleRate||view.format?.sampleRate||48000)+(file?.timeOffsetSeconds||0))*1000)),1000)}</strong></div>
 })
 
 export const ContinuityBar=memo(function ContinuityBar({inputs}:{inputs:ViewInputs}){

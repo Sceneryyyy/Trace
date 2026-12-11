@@ -33,7 +33,7 @@ public:
     void close();
     void play();
     void pause();
-    uint64_t seek(uint64_t position,bool resume,bool loop,uint64_t loopStart,uint64_t loopEnd);
+    uint64_t seek(uint64_t position,bool resume,bool loop,uint64_t loopStart,uint64_t loopEnd,uint64_t stopFrame=0);
     void volume(float gain);
     PlaybackSnapshot snapshot() const;
 };

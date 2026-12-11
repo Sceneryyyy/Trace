@@ -13,12 +13,12 @@ export type TimelineProps={
  kind?:'both'|'waveform'|'history'|'spectrogram'|'ruler';traces?:('m'|'s'|'i')[];
  feedback?:React.ReactNode;selectionMode?:boolean;controls?:React.ReactNode;snapshot:MeterSnapshot|null;seconds:number;gain:number;target?:DisplaySettings;targets?:TargetSettings
  onSeek?:(position:string,resume:boolean,source:MeterSnapshot|null)=>void
- onSelection?:(start:string,end:string,source:MeterSnapshot|null)=>void
+ onSelection?:(start:string,end:string,source:MeterSnapshot|null,preview:boolean)=>void
  onWindow?:(start:string,end:string)=>void
  onGain?:(value:number)=>void
  onSeconds?:(value:number)=>void
 }
-type Drag={source:MeterSnapshot|null;start:bigint;end:bigint;mode:'seek'|'selection'|'start'|'end';anchor:bigint;position:bigint;resume:boolean;fixed:bigint}
+type Drag={source:MeterSnapshot|null;start:bigint;end:bigint;mode:'seek'|'selection'|'start'|'end';anchor:bigint;position:bigint;resume:boolean;fixed:bigint;audition:boolean}
 const TimelinePreview=createContext<{preview:Drag|null;setPreview:React.Dispatch<React.SetStateAction<Drag|null>>}|null>(null)
 export function useTimelinePreviewRange(sourceId?:string):{startFrame:string;endFrame:string}|undefined{
  const p=useContext(TimelinePreview)?.preview
@@ -56,7 +56,7 @@ export function Timeline({layer,kind='both',traces=['m','s','i'],feedback,select
    const w=rect.width,h=rect.height,left=36,right=w-10,top=14,bottom=h-14
    let targetMarkers=0
    const rate=snapshot?.timelineRate||snapshot?.format.sampleRate||48000
-   const cursor=snapshot?.positionFrame||'0'
+   const cursor=snapshot?.fileView?.cursorFrame??snapshot?.positionFrame??'0'
    const take=snapshot?.sourceKind==='take',ranged=Boolean(snapshot?.fileView||snapshot?.timelineWindow)
    const start=ranged?(snapshot?.fileView||snapshot?.timelineWindow)?.startFrame||'0':'0',finish=ranged?(snapshot?.fileView||snapshot?.timelineWindow)?.endFrame||'0':cursor
    const span=ranged?Math.max(1,relativeFrame(finish,start)):take?Math.max(rate,Number(cursor)):seconds*rate
@@ -153,9 +153,10 @@ export function Timeline({layer,kind='both',traces=['m','s','i'],feedback,select
    const a=BigInt(range.startFrame),b=BigInt(range.endFrame),distance=(v:bigint)=>point>v?point-v:v-point
    if(distance(a)<=tolerance){mode='start';fixed=b}else if(distance(b)<=tolerance){mode='end';fixed=a}
   }
-  drag.current={source:snapshot,start,end,mode,anchor:point,position:point,resume:false,fixed};if(mode!=='seek')setPreview({...drag.current})
+  const audition=Boolean(file&&!snapshot?.fileView?.temporary&&kind==='waveform'&&selectionMode&&event.currentTarget===wave.current)
+  drag.current={source:snapshot,start,end,mode,anchor:point,position:point,resume:false,fixed,audition};if(mode!=='seek')setPreview({...drag.current})
   if(mode==='seek')onSeek?.(point.toString(),false,drag.current?.source||snapshot)
-   else if(snapshot?.playback?.playing)onSeek?.(snapshot.positionFrame,false,snapshot)
+   else if(!audition&&snapshot?.playback?.playing)onSeek?.(snapshot.fileView?.cursorFrame??snapshot.positionFrame,false,snapshot)
  }
  function move(event:React.PointerEvent<HTMLElement>){
   const current=drag.current
@@ -180,7 +181,7 @@ export function Timeline({layer,kind='both',traces=['m','s','i'],feedback,select
   else{
    const a=current.mode==='start'?current.position:current.mode==='end'?current.fixed:current.position<current.anchor?current.position:current.anchor
    const b=current.mode==='end'?current.position:current.mode==='start'?current.fixed:current.position>current.anchor?current.position:current.anchor
-   if(b>a)onSelection?.(a.toString(),b.toString(),current.source)
+   if(b>a)onSelection?.(a.toString(),b.toString(),current.source,current.audition)
     else onSeek?.(a.toString(),false,current.source)
   }
  }
