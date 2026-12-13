@@ -205,8 +205,26 @@ export const SelectionStatsRow=memo(function SelectionStatsRow({inputs,file,hidd
  return <div className="workspace-selection"><SelectionStats view={view.displaySnapshot.fileView} rate={view.displaySnapshot.format.sampleRate}/></div>
 })
 
+function LiveOverview({view}:{view:DerivedView}){
+ const source=view.displaySnapshot
+ const start=view.isRecording?'0':source?.timelineAvailableRange?.startFrame
+ const end=view.isRecording?source?.positionFrame:source?.timelineAvailableRange?.endFrame
+ const window=source?.timelineWindow
+ const ready=start!==undefined&&end!==undefined&&BigInt(end)>BigInt(start)
+ const percent=(frame:string)=>ready?Math.max(0,Math.min(100,Number(BigInt(frame)-BigInt(start))*100/Number(BigInt(end)-BigInt(start)))):0
+ const left=window?percent(window.startFrame):0
+ const right=window?percent(window.endFrame):0
+ return <section className="live-overview" aria-label="全局时间轴">
+  <strong>全局时间轴</strong>
+  <span>{view.isRecording?'本次录音':'实时缓存'}</span>
+  {ready?<><time>{timecode(start,view.timelineRate)}</time>
+   <div className="overview-track" aria-hidden="true"><i style={{left:left+'%',width:Math.max(0,right-left)+'%'}}/></div>
+   <time>{timecode(end,view.timelineRate)}</time></>:<span>暂无可用范围</span>}
+ </section>
+}
+
 /** Workspace wrapper owning the per-frame data attributes; children stay referentially stable between App renders. */
 export const WorkspaceFrame=memo(function WorkspaceFrame({inputs,file,children}:{inputs:ViewInputs;file:PlaybackView|null|undefined;children:React.ReactNode}){
  const view=useDerivedView(inputs)
- return <div className="workspace modular-workspace" data-history-position={file?view.displaySnapshot?.positionFrame:undefined} data-history-generation={file?view.displaySnapshot?.playback?.generation:undefined}>{children}</div>
+ return <div className="workspace modular-workspace" data-history-position={file?view.displaySnapshot?.positionFrame:undefined} data-history-generation={file?view.displaySnapshot?.playback?.generation:undefined}>{!file&&<LiveOverview view={view}/>}{children}</div>
 })

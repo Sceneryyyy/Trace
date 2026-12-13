@@ -70,7 +70,6 @@
 .shortcut-help dd{margin:0;color:var(--secondary)}
 .reference-panel.reference-empty{display:flex;align-items:center;justify-content:center;text-align:center}
 .reference-ranges>.reference-actions{margin:8px 0}
-.instrument-workspace:has([data-instrument=waveform]) .surface-time-window{display:none}
 .surface-options{padding:0 5px;border:1px solid var(--border);border-radius:4px}
 .surface-options>label{padding:5px 0}
 .current-file-feedback{display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid var(--border);font-size:11px;color:var(--secondary)}

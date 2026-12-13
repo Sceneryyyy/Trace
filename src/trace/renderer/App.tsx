@@ -1,3 +1,5 @@
+import {factoryLayouts,loadWorkspacePreset} from '../workspace'
+import {setLightMode,lightMode} from './themeRuntime'
 import {AnalysisFeedback} from './WorkbenchFeedback'
 import './frontend.css'
 import {SpectrogramSettingsForm} from './SpectrogramPanel'
@@ -47,11 +49,13 @@ export default function App(): React.JSX.Element {
   const current = useRef(initial)
   const {notice,trackExport,trackSavedRecord,dismiss:dismissNotice}=useOperationNotice(state)
   const [dismissedRecovery,setDismissedRecovery]=useState(false)
-  const [libraryOpen,setLibraryOpen]=useState(false),[libraryAttention,setLibraryAttention]=useState(0),[libraryPending,setLibraryPending]=useState(false),[libraryError,setLibraryError]=useState(''),[copied,setCopied]=useState(false)
+  const [collapsed,setCollapsed]=useState(false)
+  const [light,setLight]=useState(lightMode)
+  const [libraryOpen,setLibraryOpen]=useState(()=>window.innerWidth>=1260),[libraryAttention,setLibraryAttention]=useState(0),[libraryPending,setLibraryPending]=useState(false),[libraryError,setLibraryError]=useState(''),[copied,setCopied]=useState(false)
   const [browsingFiles,setBrowsingFiles]=useState(false)
   const hasLocalAudio=Boolean(state.playback&&!state.playback.temporary)
   const fileLanding=browsingFiles&&!hasLocalAudio
-  const [libraryNarrow,setLibraryNarrow]=useState(()=>window.matchMedia('(max-width:1399px)').matches)
+  const [libraryNarrow,setLibraryNarrow]=useState(()=>window.matchMedia('(max-width:1259px)').matches)
   const libraryPlayback=useRef<LibraryPlayback|null>(null),libraryPanel=useRef<HTMLElement|null>(null)
   const showLibrary=useCallback((attention=false)=>{
     const source=current.current.playback
@@ -60,12 +64,12 @@ export default function App(): React.JSX.Element {
     setLibraryOpen(true)
   },[])
   useEffect(()=>{if(hasLocalAudio)setBrowsingFiles(false)},[hasLocalAudio])
-  useEffect(()=>{const media=window.matchMedia('(max-width:1399px)'),change=()=>setLibraryNarrow(media.matches);media.addEventListener('change',change);return()=>media.removeEventListener('change',change)},[])
+  useEffect(()=>{const media=window.matchMedia('(max-width:1259px)'),change=()=>setLibraryNarrow(media.matches);media.addEventListener('change',change);return()=>media.removeEventListener('change',change)},[])
   useEffect(()=>{
     if(!libraryOpen)return
     const trigger=document.activeElement as HTMLElement|null
     const panel=libraryPanel.current
-    panel?.querySelector<HTMLInputElement>('input')?.focus()
+    if(window.innerWidth<1260)panel?.querySelector<HTMLInputElement>('input')?.focus()
     return()=>{
       if(trigger?.isConnected&&(document.activeElement===document.body||panel?.contains(document.activeElement)))trigger.focus()
     }
@@ -89,7 +93,8 @@ export default function App(): React.JSX.Element {
   useEffect(()=>{if(libraryOpen&&libraryNarrow&&!modal&&!libraryPanel.current?.contains(document.activeElement))libraryPanel.current?.querySelector<HTMLInputElement>('input')?.focus()},[libraryOpen,libraryNarrow,modal])
   const openReports=(section?:ReportSection)=>{
     if(section)setReportSection(section)
-    setLibraryOpen(false);setReportVisited(true);setReportOpen(true)
+    if(libraryNarrow)setLibraryOpen(false)
+    setReportVisited(true);setReportOpen(true)
     requestAnimationFrame(()=>document.getElementById('workbench-report-title')?.focus({preventScroll:true}))
   }
   const closeReports=()=>{
@@ -301,7 +306,7 @@ export default function App(): React.JSX.Element {
     libraryPlayback.current?.cancel()
     setBrowsingFiles(false)
     setReportOpen(false)
-    setLibraryOpen(false)
+    if(libraryNarrow)setLibraryOpen(false)
     if(hasLocalAudio)run('view.live')
   }
   const showFiles=()=>{
@@ -372,9 +377,42 @@ export default function App(): React.JSX.Element {
   }
 
   return <main className="trace-app library-layout" onDragOver={e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();e.dataTransfer.dropEffect='copy'}}} onDrop={e=>{if(!e.dataTransfer.files.length)return;e.preventDefault();const files=Array.from(e.dataTransfer.files);void window.trace.importFiles(files).then(result=>{setMessage(result.errors.map(e=>e.name+'：'+userError(e.message)).join('；'));if(result.accepted.length||result.errors.length)showLibrary()}).catch(error=>setMessage(userError(error)))}}>
-    <div className="trace-main" inert={libraryOpen&&libraryNarrow&&!modal?true:undefined}>
+    <div className="trace-main" data-collapsed={collapsed} inert={libraryOpen&&libraryNarrow&&!modal?true:undefined}>
+     <nav className="workbench-nav" aria-label="工作台内容">
+      <div className="rail-head"><BrandLockup/><button className="rail-toggle" aria-label={collapsed?'展开导航':'收起导航'} aria-expanded={!collapsed} onClick={()=>setCollapsed(v=>!v)}>
+       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+      </button></div>
+      <div className="transport-buttons" role="group" aria-label="录音控制">
+        <button className={'transport-icon record-button '+(isRecording?'is-recording':'')} aria-label={finalizing?'正在完成录音':isRecording?'结束录音':'录音'} aria-pressed={isRecording} aria-busy={finalizing} title={finalizing?'正在完成录音':isRecording?'结束录音（Escape）':'录音（R）'} disabled={busy||(!isRecording&&!state.deviceId)||finalizing} onClick={()=>run(isRecording?'record.stop':'record.start')}><TransportIcon kind={isRecording?'stop':'record'}/> <span>{finalizing?'正在完成':isRecording?'结束录音':'开始录音'}</span></button>
+      </div>
+
+      <button id="workbench-live" className="return-live" aria-label="实时监测" aria-current={viewName==='live'?'page':undefined} aria-controls="workbench-analysis" disabled={busy} onClick={showLive}>
+       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5"/></svg><span>实时监测</span>
+      </button>
+      <button id="workbench-file" aria-label="文件分析" aria-current={viewName==='file'?'page':undefined} aria-controls={reportOpen&&hasLocalAudio?'workbench-analysis':'recording-library-panel'} disabled={busy} onClick={showFiles}>
+       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg><span>文件分析</span>
+      </button>
+      <button className="report-button" aria-current={reportOpen?'page':undefined} aria-controls={reportVisited?'workbench-report':undefined} onClick={()=>openReports()}>
+       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM9 11h6m-6 4h6"/></svg><span>测量报告</span>
+      </button>
+      <div className="rail-presets">
+       <h3>工作区布局</h3>
+       {[...factoryLayouts,...workspace.value.presets].map((preset,i)=><button key={preset.id} data-layout-preset={preset.id} title={preset.name} aria-label={preset.name} aria-pressed={workspace.value.activePreset===preset.id} onClick={()=>{
+         workspace.change(loadWorkspacePreset(workspace.value,preset.id))
+         if(reportOpen)closeReports()
+         setBrowsingFiles(false)
+       }}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={['M3 4h18v16H3zM3 10h18M14 10v10','M3 17a9 9 0 1 1 18 0M12 16l4-6','M3 19h18M4 16l4-9 3 8 4-12 5 13','M3 6h9m3 0h6M3 11h5m3 0h10M3 16h13m3 0h2','M4 4v16M20 4v16M7 9h9l-3-3m4 9H8l3 3'][i]||'M3 4h18v16H3zM3 12h18M12 4v16'}/></svg>
+        <span>{preset.name}</span>
+       </button>)}
+      </div>
+      <button className="rail-appearance" aria-label="切换明暗外观" onClick={()=>{setLightMode(!light);setLight(!light)}}>
+       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg><span>{light?'深色模式':'浅色模式'}</span>
+      </button>
+     </nav>
+    <div className="desk-stack">
     <header className="topbar">
-      <BrandLockup/>
+      <div className="context-settings"><button className="device-summary" aria-label="采集设备设置" title={deviceSummary} onClick={()=>setModal('device')}><span>{deviceParts?.[1]||selected?.label||'未选择采集设备'}</span><small>{deviceDetails||'点击选择系统播放设备'}</small></button><div className="recording-format-info" aria-label="录音格式与采样率" title={'录音预设：'+recordingLabel(state.recordSettings)+'；'+rateSummary}><span>{recordingLabel(state.recordSettings)}</span><small>{rateSummary}</small></div></div>
       <div className="top-status">
         <span className={'live-badge '+(isRecording?'is-rec':captureError?'capture-fault':state.active?'is-live':'')} role="status"><i />{captureStatus}</span>
         <button type="button" className="header-settings" aria-label="设置与帮助" title="设置与帮助" aria-haspopup="dialog" onClick={()=>openSettings('display')}>
@@ -389,20 +427,10 @@ export default function App(): React.JSX.Element {
     {state.captureError&&<div className="error-banner" role="alert"><strong>打开 Trace 会话失败</strong><span>{userError(state.captureError)}</span></div>}
     {state.support?.previousInterrupted&&!dismissedRecovery&&<div className="error-banner" role="status"><strong>上次未正常退出</strong><span>请检查录音与恢复状态；可在帮助中导出诊断。</span><button onClick={()=>{showLibrary(true);setDismissedRecovery(true)}}>查看音频文件</button><button onClick={()=>setDismissedRecovery(true)}>关闭提示</button></div>}
     <div className="workbench-body">
-     <nav className="workbench-nav" aria-label="工作台内容">
-      <button id="workbench-live" className="return-live" aria-current={viewName==='live'?'page':undefined} aria-controls="workbench-analysis" disabled={busy} onClick={showLive}>
-       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5"/></svg>实时
-      </button>
-      <button id="workbench-file" aria-current={viewName==='file'?'page':undefined} aria-controls={reportOpen&&hasLocalAudio?'workbench-analysis':'recording-library-panel'} disabled={busy} onClick={showFiles}>
-       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg>文件
-      </button>
-      <button className="report-button" aria-current={reportOpen?'page':undefined} aria-controls={reportVisited?'workbench-report':undefined} onClick={()=>openReports()}>
-       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM9 11h6m-6 4h6"/></svg>报告
-      </button>
-     </nav>
+
      {fileLanding&&!reportOpen&&<section className="workbench-file-empty" aria-label="文件工作台"><h2>文件</h2><p>选择已保存的缓存、录音或导入音频。</p></section>}
      <div className="workbench-analysis" id="workbench-analysis" hidden={reportOpen||fileLanding}>
-    <div className="workbench-heading"><WorkbenchSourceBar inputs={viewInputs} file={file} busy={busy} run={run} inspectAt={inspectAt} changeWindow={changeWindow} changeDisplay={changeDisplay} setRecordWindow={setRecordWindow} isRecording={isRecording}/><div className="context-settings"><button className="device-summary" aria-label="采集设备设置" title={deviceSummary} onClick={()=>setModal('device')}><span>{deviceParts?.[1]||selected?.label||'未选择采集设备'}</span><small>{deviceDetails||'点击选择系统播放设备'}</small></button><div className="recording-format-info" aria-label="录音格式与采样率" title={'录音预设：'+recordingLabel(state.recordSettings)+'；'+rateSummary}><span>{recordingLabel(state.recordSettings)}</span><small>{rateSummary}</small></div></div><WorkspaceToolbar value={workspace.value} change={workspace.change} error={workspace.error} retry={workspace.retry}/></div>
+    <div className="workbench-heading"><WorkbenchSourceBar inputs={viewInputs} file={file} busy={busy} run={run} inspectAt={inspectAt} changeWindow={changeWindow} changeDisplay={changeDisplay} setRecordWindow={setRecordWindow} isRecording={isRecording}/><WorkspaceToolbar value={workspace.value} change={workspace.change} error={workspace.error} retry={workspace.retry}/></div>
     {!workspace.value.locked&&<div className="layout-edit-hint" role="status"><span>拖动标题移动仪器 · 拖动分隔线调整大小</span><span>也可在仪器设置中选择“移动仪器”</span></div>}
     <TargetStripContainer inputs={viewInputs} settings={targets} wholeSummary={wholeSummary} file={file} isRecording={isRecording} multiRegion={multiRegion} configure={openTargets}/>
     {feedbackFile&&!feedbackFile.temporary&&(feedbackFile.analysisPhase!=='ready'||feedbackFile.error?.startsWith('FILE_SNAPSHOT_FAILED:'))&&<section className="current-file-feedback" aria-label="当前文件分析任务" data-feedback-source={feedbackFile.id}><span title={feedbackFile.label}>{feedbackFile.label}</span><AnalysisFeedback file={feedbackFile} job={timelineJob} busy={busy||isRecording} retry={()=>run('playback.retryAnalysis',{playbackId:feedbackFile.id})}/></section>}
@@ -427,9 +455,6 @@ export default function App(): React.JSX.Element {
     {!fileLanding&&<ContinuityBar inputs={viewInputs}/>}
 
     <footer className="transport">
-      <div className="transport-buttons" role="group" aria-label="录音控制">
-        <button className={'transport-icon record-button '+(isRecording?'is-recording':'')} aria-label={finalizing?'正在完成录音':isRecording?'结束录音':'录音'} aria-pressed={isRecording} aria-busy={finalizing} title={finalizing?'正在完成录音':isRecording?'结束录音（Escape）':'录音（R）'} disabled={busy||(!isRecording&&!state.deviceId)||finalizing} onClick={()=>run(isRecording?'record.stop':'record.start')}><TransportIcon kind={isRecording?'stop':'record'}/></button>
-      </div>
       {file&&(!reportOpen&&!fileLanding||file.outputReady)&&<div className="transport-buttons" role="group" aria-label={history?'实时缓存回听':'文件回听'}>
         {!reportOpen&&!fileLanding&&<>
           <button className="transport-icon file-home" aria-label="起点" title="起点（Home）：定位到当前文件或缓存开头" disabled={busy} onClick={()=>run('playback.seek',{playbackId:file.id,positionFrame:'0',resume:false})}><TransportIcon kind="start"/></button>
@@ -449,9 +474,9 @@ export default function App(): React.JSX.Element {
       {!reportOpen&&!fileLanding&&file&&
         <button className="file-export-button" disabled={busy||isRecording} title={!file.temporary?'导出当前文件或选区':'将'+(file.selection?'选区':'整段缓存')+'按录音设置保存为独立文件'} onClick={()=>file.readonlyCapture?openReports('report'):!file.temporary?openExport({takeId:file.takeId,role:file.role,regionId:file.regionId,exportId:file.exportId,...(file.selection?{range:file.selection}:{})}):void saveCache({playbackId:file.id,useSelection:Boolean(file.selection)})}>{file.readonlyCapture?'导出报告':!file.temporary?'导出':'保存缓存'}</button>
       }
-      {viewName==='file'&&
+
         <button data-open-files className="files-button" aria-expanded={libraryOpen} aria-controls="recording-library-panel" onClick={()=>{setLibraryOpen(value=>!value)}}>音频文件 {(state.recordings?.length||0)+(state.imports?.length||0)}</button>
-      }
+
     </footer>
 
     {notice&&!modal&&(notice.failed||notice.recovery||notice.setup||!captureError&&!fileError&&!operationError)&&<OperationNotice notice={notice} busy={busy||isRecording} close={dismissNotice} open={()=>{
@@ -460,6 +485,7 @@ export default function App(): React.JSX.Element {
       const take=state.recordings?.find(t=>t.id===notice.takeId),source=notice.exportId?{takeId:notice.takeId!,role:'export' as const,exportId:notice.exportId}:take?preferredSource(take):undefined
       if(source)run('file.open',{...source});dismissNotice()
     }} folder={()=>notice.exportId?run(state.exportJobs?.find(j=>j.id===notice.exportId)?.delivery?.phase==='ready'?'export.openDeliveryFolder':'export.openFolder',{exportId:notice.exportId}):run('record.openFolder',{takeId:notice.takeId})} retry={()=>run(state.exportJobs?.find(j=>j.id===notice.exportId)?.phase==='ready'?'export.saveCopy':'export.retry',{exportId:notice.exportId})}/>}
+    </div>
     </div>
     <div className="library-backdrop" hidden={!libraryOpen||!libraryNarrow||Boolean(modal)} onClick={()=>setLibraryOpen(false)}/>
     <aside id="recording-library-panel" ref={libraryPanel} className="library-panel" hidden={!libraryOpen} inert={modal?true:undefined} role={libraryOpen&&libraryNarrow&&!modal?'dialog':'complementary'} aria-modal={libraryOpen&&libraryNarrow&&!modal?true:undefined} aria-label="音频文件" onKeyDown={e=>{
