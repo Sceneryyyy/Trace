@@ -168,3 +168,24 @@
  .trace-app .level-panel .channel-readings{margin-top:3px;padding-block:3px}
  .trace-app .level-panel .level-reading{padding-block:3px}
 }
+
+.trace-app .workbench-nav[hidden]{display:none}
+.trace-app .top-status{gap:7px;flex:none}
+.sidebar-tools{display:flex;gap:2px;padding-left:6px;border-left:1px solid var(--border)}
+.sidebar-tools button{width:32px;min-height:32px;padding:0;background:transparent;border-color:transparent;color:var(--secondary)}
+.sidebar-tools button:hover{background:var(--control-hover);color:var(--text)}
+.sidebar-tools :is([aria-expanded=true],[aria-pressed=true]){color:var(--accent);background:var(--accent-bg)}
+.sidebar-tools svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.top-status .transport-buttons{border-radius:18px}
+.top-status .record-button{display:flex;align-items:center;justify-content:center;gap:5px;padding:0 10px;width:auto;min-height:30px}
+.top-status .record-button svg{width:15px;fill:currentColor}
+.trace-app .library-panel[data-drawer=true]{position:fixed;inset:0 0 0 auto;width:min(420px,90vw);z-index:40;box-shadow:-10px 0 32px var(--shadow-soft)}
+.trace-app .library-backdrop{background:color-mix(in srgb,var(--backdrop) 30%,transparent)}
+.trace-app .library-panel .pin-library{width:auto;padding-inline:10px;color:var(--accent);font-size:12px}
+@media(prefers-reduced-motion:no-preference){
+ .trace-app .library-panel{transition:translate 180ms ease-out,opacity 180ms ease-out,display 180ms allow-discrete}
+ .trace-app .library-panel[hidden]{position:fixed;inset:0 0 0 auto;opacity:0;translate:24px 0;pointer-events:none}
+ @starting-style{
+  .trace-app .library-panel:not([hidden]){opacity:0;translate:24px 0}
+ }
+}
