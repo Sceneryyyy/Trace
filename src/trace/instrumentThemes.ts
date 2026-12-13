@@ -110,34 +110,3 @@ export function parseHex(value:string):[number,number,number,number]{
  const h=m[1].length<=4?m[1].split('').map(c=>c+c).join(''):m[1]
  return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16),h.length===8?parseInt(h.slice(6,8),16):255]
 }
-
-// Light chrome shares its palette with the canvas renderer. Keep status surfaces
-// and heat maps independent of the appearance of the surrounding workbench.
-export function daylightTokens(id:ThemeId):Record<string,string>{
- const tokens:Record<string,string>={...cssTokens(id)}
- const paper='#ffffff',ink='#202225',soft='#59616a',line='#e1e5e8',wash='#f5f6f7'
- const accent=({'trace-green':'#00836e',graphite:'#526174',ember:'#ad5709',ocean:'#086bad',duo:'#325dc1'})[id]
- const group=(color:string,names:string)=>{for(const name of names.split(' '))tokens[name]=color}
- group(paper,'bg panel bar-bg topbar-bg control-bg input-bg modal-bg popover-input-bg heading-bg transport-bg target-strip-bg')
- group(wash,'chrome-bg bar-control-bg selection-panel-bg export-bg report-bg ruler-bg transport-button-bg meter-track-bg loud-track-bg popover-button-bg')
- group('#e8ebee','control-hover heading-hover-bg transport-hover')
- group(line,'rule border input-border bar-control-border heading-border modal-border export-border statusbar-border popover-border timeline-grid grid meter-track-border loud-track-border loud-track-rule')
- group('#87929b','control-border-strong timeline-center field-grid timeline-edge clip-idle badge-border')
- group(soft,'secondary hint axis-text heading-icon summary-label timeline-axis')
- group(ink,'text summary-value heading-icon-hover meter-mark cursor correlation-cursor')
- group(mix(accent,'#2364a0',.46),'signal-alt')
- group(mix(line,paper,.38),'timeline-grid')
- group(mix(soft,paper,.5),'timeline-center')
- group(accent,'signal series-m accent live-border field-positive field-in ref-a curve-current focus-ring loud-hi button-bg brand-product selection-edge')
- group(mix(accent,ink,.25),'signal-lo loud-lo button-hover')
- group(mix(accent,paper,.56),'signal-border field-border accent-border accent-border-soft accent-border-muted file-badge-border rms-fill')
- group(mix(accent,paper,.9),'signal-bg signal-bg-strong live-bg accent-bg accent-bg-soft file-badge-bg heading-drag-bg selection-panel-bg')
- group('#785ac3','series-s curve-average ref-b field-out')
- group('#b36b11','target series-i curve-hold attention meter-near')
- group('#c73546','danger danger-marker meter-over rec-text')
- group(paper,'on-signal')
- group(accent+'30','selection-fill dock-fill')
- group('#ffffffed','empty-wave-bg empty-overlay instrument-empty-bg')
- group('#20252a21','shadow shadow-soft')
- return tokens
-}

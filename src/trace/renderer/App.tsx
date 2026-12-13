@@ -1,7 +1,6 @@
 import {LibraryDivider} from './LibraryDivider'
 import {useSidebars} from './useSidebars'
 import {factoryLayouts,loadWorkspacePreset} from '../workspace'
-import {setLightMode,lightMode} from './themeRuntime'
 import {AnalysisFeedback} from './WorkbenchFeedback'
 import './frontend.css'
 import {SpectrogramSettingsForm} from './SpectrogramPanel'
@@ -52,7 +51,6 @@ export default function App(): React.JSX.Element {
   const {notice,trackExport,trackSavedRecord,dismiss:dismissNotice}=useOperationNotice(state)
   const [dismissedRecovery,setDismissedRecovery]=useState(false)
   const {collapsed,setCollapsed,narrow,drawer,focusMode,libraryOpen,setLibraryOpen,toggleLibrary,toggleFocus,pinLibrary,peekLibrary}=useSidebars()
-  const [light,setLight]=useState(lightMode)
   const [libraryAttention,setLibraryAttention]=useState(0),[libraryPending,setLibraryPending]=useState(false),[libraryError,setLibraryError]=useState(''),[copied,setCopied]=useState(false)
   const [browsingFiles,setBrowsingFiles]=useState(false)
   const hasLocalAudio=Boolean(state.playback&&!state.playback.temporary)
@@ -409,9 +407,6 @@ export default function App(): React.JSX.Element {
         <span>{preset.name}</span>
        </button>)}
       </div>
-      <button className="rail-appearance" aria-label="切换明暗外观" onClick={()=>{setLightMode(!light);setLight(!light)}}>
-       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg><span>{light?'深色模式':'浅色模式'}</span>
-      </button>
      </nav>
     <div className="desk-stack">
     <header className="topbar">

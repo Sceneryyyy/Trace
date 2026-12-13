@@ -14,7 +14,6 @@ import {applyTheme} from './themeRuntime'
 import {defaultThemeId,isThemeId} from '../instrumentThemes'
 // Main process passes the saved theme in the URL; validate again so a tampered query cannot inject values.
 const startupTheme=new URLSearchParams(location.search).get('theme')
-try{document.documentElement.dataset.appearance=localStorage.getItem('trace.appearance')==='dark'?'dark':'light'}catch{document.documentElement.dataset.appearance='light'}
 applyTheme(isThemeId(startupTheme)?startupTheme:defaultThemeId)
 installSnapshotTransport()
 createRoot(document.getElementById('root')!).render(<React.StrictMode><RecoveryBoundary><App /></RecoveryBoundary></React.StrictMode>)
