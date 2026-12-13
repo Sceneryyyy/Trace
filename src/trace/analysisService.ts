@@ -27,9 +27,11 @@ export class AnalysisService {
   identity(id:string){const m=this.jobs.get(id)?.result?.manifest;return m?{engineSha256:m.engineSha256,measurementConfigId:m.measurementConfigId}:undefined}
   reportInput(id:string){const job=this.jobs.get(id);if(!job||job.view.phase!=='ready'||!job.result)throw Error('ANALYSIS_NOT_READY');return {source:structuredClone(job.source),directory:job.result.directory,manifest:structuredClone(job.result.manifest)}}
   snapshots():AnalysisJobView[]{return [...this.jobs.values()].reverse().map(job=>({...job.view}))}
-  start(source:AnalysisSource):string {
+  start(source:AnalysisSource,needsLease=false):string {
     if(this.closing)throw Error('APP_CLOSING')
     const running=[...this.jobs.values()].find(job=>job.source.takeId===source.takeId&&job.source.role===source.role&&job.source.regionId===source.regionId&&job.source.exportId===source.exportId&&JSON.stringify(job.source.range)===JSON.stringify(source.range)&&job.source.mediaIdentity===source.mediaIdentity&&!terminal(job.view.phase))
+    // A selection cannot consume a queue slot if its caller cannot retain it.
+    if(needsLease&&this.retained.size>=8&&(!running||!this.retained.has(running.view.id)))throw Error('ANALYSIS_REFERENCE_LIMIT')
     if(running)return running.view.id
     if([...this.jobs.values()].filter(job=>!terminal(job.view.phase)).length>=8)throw Error('ANALYSIS_QUEUE_FULL')
     const id=randomUUID()

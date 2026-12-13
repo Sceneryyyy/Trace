@@ -5,12 +5,18 @@ import {userError} from '../userErrors'
 export type Notice={key:string;message:string;takeId?:string;exportId?:string;ready:boolean;failed?:boolean;recovery?:boolean;setup?:boolean}
 export function recordNotice(take:TakeSummary):Notice{
  const output=take.exports?.find(e=>e.automatic),failed=take.status==='failed'||output?.phase==='failed'||output?.phase==='cancelled'
- const ready=['ready','recovered'].includes(take.status)&&(!output||output.phase==='ready')
- return {key:'record:'+take.id+':'+(failed?'failed':ready?'ready':'progress'),message:(failed?'录音需要处理：':ready?'已保存：':'正在生成文件：')+take.name,takeId:take.id,exportId:output?.phase==='ready'?output.id:undefined,ready,failed}
+ const ready=['ready','recovered'].includes(take.status)&&(output?output.phase==='ready':!take.automaticFormat)
+ return {key:'record:'+take.id+':'+(failed?'failed':ready?'ready':'progress'),message:(failed?'录音需要处理：':ready?'已保存：':take.automaticFormat?'正在生成 '+take.automaticFormat.toUpperCase()+'：':'正在生成文件：')+take.name,takeId:take.id,exportId:output?.phase==='ready'?output.id:undefined,ready,failed}
 }
 export function exportNotice(job:ExportView):Notice{
- const ready=job.phase==='ready'&&(!job.delivery||job.delivery.phase==='ready'),failed=['failed','cancelled'].includes(job.phase)||job.delivery?.phase==='failed'
- return {key:'export:'+job.id+':'+(ready?'ready':failed?'failed':'progress'),message:ready?(job.delivery?'已另存：':'导出已完成：')+job.label:failed?'导出需要处理：'+userError(job.delivery?.error||job.error):job.phase==='ready'?'正在另存：'+job.label:'正在导出 '+Math.round(job.fraction*100)+'% · '+job.label,takeId:job.takeId,exportId:job.id,ready,failed}
+ const base={takeId:job.takeId,exportId:job.id,ready:false}
+ const key='export:'+job.id+':'
+ if(job.phase==='cancelled')return {...base,key:key+'cancelled',message:'已取消导出：'+job.label}
+ if(job.phase==='failed')return {...base,key:key+'failed',failed:true,message:'导出未完成：'+userError(job.error)}
+ if(job.phase!=='ready')return {...base,key:key+'progress',message:'正在导出 '+Math.round(job.fraction*100)+'% · '+job.label}
+ if(job.delivery?.phase==='failed')return {...base,key:key+'copy-failed',failed:true,message:'成品已生成，副本未保存，请检查空间或重新选择目录。'}
+ if(job.delivery&&job.delivery.phase!=='ready')return {...base,key:key+'copy',message:'正在另存：'+job.label}
+ return {...base,key:key+'ready',ready:true,message:(job.delivery?'已另存：':'导出已完成：')+job.label}
 }
 export function useOperationNotice(state:TraceState){
  const lastRecord=useRef<string|null>(null),[record,setRecord]=useState<string|null>(null),[job,setJob]=useState<string|null>(null),[dismissed,setDismissed]=useState('')

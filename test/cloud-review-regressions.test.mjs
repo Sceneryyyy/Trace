@@ -36,10 +36,13 @@ const {review}=await bundle('main','src/trace/main.ts',{
 const noop=()=>{},metric=(value,unit='LUFS')=>({value,unit,status:'ready'})
 const metrics={positionFrame:'0',levelIndexFrame:'0',loudnessIndexFrame:'0',channels:[{samplePeak:metric(-6,'dBFS'),rms:metric(-9,'dBFS'),truePeak:metric(-5,'dBTP')}],momentary:metric(-23),shortTerm:metric(-23),integratedToCursor:metric(-23),loudnessRange:metric(1,'LU'),maxTruePeak:metric(-5,'dBTP'),wholeFileIntegrated:metric(-23),wholeFileLoudnessRange:metric(1,'LU'),wholeFileMaxTruePeak:metric(-5,'dBTP')}
 class Analysis{
- jobs=[];start(){const id=String(this.jobs.length+1);this.jobs.push({id,phase:'ready',summary:metrics});return id}
+ jobs=[];start(source){const id=String(this.jobs.length+1);this.jobs.push({id,source,phase:'ready',summary:metrics});return id}
  retain(){}release(){}setRecordingBusy(){}async pauseForRecording(){}snapshots(){return this.jobs}
  async metrics(){return metrics}async timeline(){return {waveform:[],loudnessHistory:[]}}
- reportInput(){return {manifest:{sourceSha256:['hash'],cacheKey:'cache'},directory:root,source:{sources:[]}}}
+ reportInput(id){
+  const {source}=this.jobs.find(job=>job.id===id)
+  return {manifest:{sourceSha256:['hash'],cacheKey:'cache',sourceRange:source.decodeRange},directory:root,source}
+ }
 }
 class Native{
  s={id:'',phase:'idle'}
@@ -113,8 +116,8 @@ test('returning to the live module preserves a stopped monitoring request',async
 })
 test('report uses a region export quality rather than unrelated interrupted capture regions',async()=>{
  const t=await fixture([region(),region({id:'broken',ordinal:2,status:'interrupted'})],{hasDiscontinuities:true})
- t.record.source.regionId='r';const source=await t.service.resolve('take',t.record.id),p=new PlaybackService(new Native(),new Analysis(),noop)
- await p.open(source,'device');review.set(context({playback:p,recordings:{busy:()=>false,session:()=>t.take},imports:{has:()=>false}}))
+ t.record.source.regionId='r';const source=await t.service.resolve('take',t.record.id),analysis=new Analysis(),p=new PlaybackService(new Native(),analysis,noop)
+ await p.open(source,'device');review.set(context({playback:p,analyses:analysis,recordings:{busy:()=>false,session:()=>t.take},imports:{has:()=>false}}))
  assert.equal(review.makeReportInput(p.view().id,'whole').request.source.integrity.state,'complete');await p.close()
 })
 test('report event jump releases output, seeks silently and restores requested monitoring',async()=>{
@@ -196,9 +199,9 @@ test('saved memory quality persists through reload, playback and report input; m
   const saved=await recording.saveReplay(id,{startFrame:'5',endFrame:'23'})
   const loaded=new RecordingService(native,'unused','unused','unused',noop);await loaded.setDirectory(dir)
   const doc=loaded.session(saved.takeId).document;assert.equal(sourceContinuity(doc),expected);assert.equal(doc.regions[0].estimatedFrames,quality?.estimatedFrames||'0')
-  const source=await loaded.analysisSource(saved.takeId,'source'),p=new PlaybackService(new Native(),new Analysis(),noop)
+  const source=await loaded.analysisSource(saved.takeId,'source'),analysis=new Analysis(),p=new PlaybackService(new Native(),analysis,noop)
   await p.open(source,'device');assert.equal((await p.sample()).continuity,expected)
-  review.set(context({playback:p,recordings:loaded,imports:{has:()=>false}}));assert.equal(review.makeReportInput(p.view().id,'whole').request.source.integrity.state,integrity)
+  review.set(context({playback:p,analyses:analysis,recordings:loaded,imports:{has:()=>false}}));assert.equal(review.makeReportInput(p.view().id,'whole').request.source.integrity.state,integrity)
   const legacy=structuredClone(doc);delete legacy.regions[0].captureQuality;legacy.regions[0].estimatedFrames='0';legacy.hasDiscontinuities=false
   assert.equal(sourceContinuity(normalizeSession(legacy)),'unknown');await p.close()
  }
@@ -278,9 +281,13 @@ test('a ready selected range can generate a report when the whole-file analysis 
  const f=await fixture(),source=await f.service.resolve('take',f.record.id),analysis=new Analysis(),hash=f.record.result.sourceSha256[0]
  const p=new PlaybackService(new Native(),analysis,noop);await p.open(source,'device');const id=p.view().id;p.selection(id,'12000','24000',false)
  const selected=p.view().selectionAnalysis.id;analysis.jobs[0].phase='cancelled'
- analysis.reportInput=job=>{if(job!==selected)throw Error('ANALYSIS_NOT_READY');return {manifest:{sourceSha256:[hash],cacheKey:'selection'},directory:root,source:{sources:source.sources}}}
+ let range={startFrame:'0',endFrame:'12000'}
+ analysis.reportInput=job=>{if(job!==selected)throw Error('ANALYSIS_NOT_READY');return {manifest:{sourceSha256:[hash],cacheKey:'selection',sourceRange:range},directory:root,source:{...source,range,frames:'12000'}}}
  let received;review.set(context({playback:p,analyses:analysis,recordings:{busy:()=>false,session:()=>f.take},imports:{has:()=>false},markers:{list:async()=>[]},reports:{setRecordingBusy:noop,start:async input=>{received=input;return 'selected-report'}}}))
- const reply=await review.dispatch(request('report.prepare',{playbackId:id,scope:'selection'}));assert.equal(reply.ok,true);assert.deepEqual(received.request.source.scope,{kind:'selection',startFrame:'12000',endFrame:'24000'});await p.close()
+ const stale=await review.dispatch(request('report.prepare',{playbackId:id,scope:'selection'}))
+ assert.equal(stale.error.code,'REPORT_SCOPE_MISMATCH');assert.equal(received,undefined)
+ range={startFrame:'12000',endFrame:'24000'}
+ const reply=await review.dispatch(request('report.prepare',{playbackId:id,scope:'selection'}));assert.equal(reply.ok,true,reply.error?.message);assert.deepEqual(received.request.source.scope,{kind:'selection',startFrame:'12000',endFrame:'24000'});await p.close()
 })
 test('IPC rejects excess concurrent work and releases all pending capacity on completion',async()=>{
  const waiters=[];review.set(context({analyses:{metrics:()=>new Promise(resolve=>waiters.push(resolve)),setRecordingBusy:noop}}))

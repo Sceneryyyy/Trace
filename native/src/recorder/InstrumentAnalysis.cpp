@@ -75,7 +75,8 @@ InstrumentAnalysis analyzeInstruments(const float* pcm,uint32_t frames,uint32_t 
   fft.forward(input.data(),left.data());
   if(channels==2){for(uint32_t n=0;n<c.fftSize;++n)input[n]=pcm[offset+size_t(n)*channels+1]*window[n];fft.forward(input.data(),right.data());}
   const bool avg=age==0||age<averageFrames,hold=age==0||age<holdFrames;
-  if(avg)++out.averageWindows;if(hold)++out.holdWindows;
+  if(avg)++out.averageWindows;
+  if(hold)++out.holdWindows;
   for(size_t k=0;k<bins;++k){
    const std::complex<double> l=left[k],r=right[k];double power=0;
    switch(c.channel){
@@ -87,9 +88,12 @@ InstrumentAnalysis analyzeInstruments(const float* pcm,uint32_t frames,uint32_t 
    }
    const double factor=(k==0||k==c.fftSize/2?1.0:2.0)/windowSum;power*=factor*factor;
    if(!std::isfinite(power))throw std::runtime_error("INSTRUMENT_NUMERIC_OVERFLOW");
-   if(age==0)out.current[k]=power;if(avg)out.average[k]+=power;if(hold)out.peakHold[k]=std::max(out.peakHold[k],power);
+   if(age==0)out.current[k]=power;
+   if(avg)out.average[k]+=power;
+   if(hold)out.peakHold[k]=std::max(out.peakHold[k],power);
   }
-  if(end<out.hop)break;end-=out.hop;
+  if(end<out.hop)break;
+  end-=out.hop;
  }
  for(auto& power:out.average)power/=out.averageWindows;
  const auto expected=[&](uint64_t count){return count?((count-1)/out.hop+1):1;};

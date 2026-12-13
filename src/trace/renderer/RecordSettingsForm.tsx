@@ -23,6 +23,7 @@ export function RecordSettingsForm({value,change,busy,directoryBusy,sourceRate,s
    <label>目标码率<select aria-label="录音码率" value={value.format?value.bitrate:192} onChange={e=>change({...value,bitrate:Number(e.target.value)} as RecordSettings)}>{(value.format==='mp3'?[128,192,256,320]:[128,192,256]).map(rate=><option value={rate} key={rate}>{rate} kbps</option>)}</select></label>}
   <label>文件名称前缀<input aria-label="录音名称前缀" value={value.namePrefix} maxLength={48} onChange={e=>change({...value,namePrefix:e.target.value})}/></label>
   <div className="save-directory"><span>保存目录</span><strong>{directory||'首次录音时选择'}</strong><button disabled={busy||directoryBusy} onClick={chooseDirectory}>选择目录</button></div>
+  <small className="settings-hint">目录选择后立即生效，关闭设置不会撤销。</small>
   {directory&&<div className="record-capacity" title="保守预估包含源音频、转码工作文件与分析缓存预算，并预留 512 MiB；实际空间消耗随内容和处理阶段变化。"><span>可用 {capacity?.freeBytes?(Number(capacity.freeBytes)/1073741824).toFixed(1)+' GiB':'—'}</span><span>预计可录 {duration}</span></div>}
    <label>保留原始 WAV<input aria-label="保留原始 WAV" type="checkbox" checked={value.keepOriginal!==false} onChange={e=>change({...value,keepOriginal:e.target.checked})}/></label>
   <p className="settings-hint">关闭后，仅在独立成品和分析核验完成后整理原始文件。WAV 直录本身的最终文件始终保留。</p>

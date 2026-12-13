@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "checkedAt": "2026-12-10T07:54:45Z",
-  "packageLockSha256": "e3545c87e32dce68a86b2ca657de5cab1513b3b498b076b08a46c1e91d68186f",
+  "checkedAt": "2026-12-12T06:59:19Z",
+  "packageLockSha256": "133a96324f64bd419fcb023276deb3ce058c8118df105f1c16f3dce1fe721a61",
   "releaseReady": false,
   "npmDependencyGateReady": true,
   "allDependencies": {
@@ -21,7 +21,7 @@
     "total": 0
   },
   "scope": "Full npm advisory gate plus pinned Trace-source-codec provenance. Codec/Microsoft component security, licensing and physical release acceptance remain separate.",
-  "inventorySource": "Trace v0.4.0. Full and production registry audits passed after the root version update.",
+  "inventorySource": "Trace v0.4.1. Full and production registry audits passed after the root version update.",
   "directToolchain": {
     "@electron/asar": "4.3.4",
     "@types/node": "24.12.0",
@@ -63,12 +63,12 @@
     {
       "command": "npm audit --json",
       "exitCode": 0,
-      "reportSha256": "3f3d8b93cfb62dfa4155138557af8038854c747a6ff930a3f563e6dc49bc6c52"
+      "reportSha256": "00ece00e8b40d3717b34aad7e43abd6e64cf7b1ddf08725d740258928b2ca47d"
     },
     {
       "command": "npm audit --omit=dev --json",
       "exitCode": 0,
-      "reportSha256": "3f3d8b93cfb62dfa4155138557af8038854c747a6ff930a3f563e6dc49bc6c52"
+      "reportSha256": "00ece00e8b40d3717b34aad7e43abd6e64cf7b1ddf08725d740258928b2ca47d"
     }
   ],
   "pending": [

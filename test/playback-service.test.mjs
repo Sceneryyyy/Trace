@@ -205,3 +205,35 @@ test('file instrument requests retain decoded-range identity and do not use outp
  assert.equal(request.positionFrame,'96000');assert.equal(request.startFrame,'576');assert.equal(request.endFrame,'480576');assert.equal(request.sampleRate,48000)
  assert(!('gain' in request));assert.equal(native.s.phase,'idle')
 })
+
+test('failed selection scheduling preserves the committed range and permits an equal-length retry',async()=>{
+ for(const [method,reason] of [['start','ANALYSIS_QUEUE_FULL'],['retain','ANALYSIS_REFERENCE_LIMIT']]){
+  const {service,id,analysis}=await setup()
+  service.selection(id,'100','164',false)
+  const before=service.reportContext(id,true),original=analysis[method]
+  analysis[method]=()=>{throw Error(reason)}
+  await assert.rejects(service.previewSelection(id,'500','564'),new RegExp(reason))
+  assert.deepEqual(service.reportContext(id,true),before)
+  assert(analysis.retained.has(before.analysisId))
+  analysis[method]=original
+  await service.previewSelection(id,'500','564')
+  const after=service.reportContext(id,true)
+  assert.notEqual(after.analysisId,before.analysisId)
+  assert.deepEqual(after.range,{startFrame:'500',endFrame:'564'})
+  assert(!analysis.retained.has(before.analysisId))
+ }
+})
+
+test('report scope verifies both ends against the requested selection and decoded offset',async()=>{
+ const outfile=resolve('artifacts/m4/report-scope.cjs')
+ await build({entryPoints:['src/trace/reportScope.ts'],outfile,bundle:true,platform:'node'})
+ const {reportPhysicalRange:check}=(await import(pathToFileURL(outfile))).default
+ const input={...source,decodeRange:{startFrame:'100',endFrame:'480100'}}
+ const selection={startFrame:'500',endFrame:'564'},physical={startFrame:'600',endFrame:'664'}
+ const job={...input,range:selection,frames:'64'}
+ assert.deepEqual(check(input,selection,job,physical),physical)
+ assert.deepEqual(check(input,undefined,input,input.decodeRange),input.decodeRange)
+ assert.throws(()=>check(input,selection,job,selection),/REPORT_SCOPE_MISMATCH/)
+ assert.throws(()=>check(input,selection,{...job,range:physical},physical),/REPORT_SCOPE_MISMATCH/)
+ assert.throws(()=>check(input,selection,{...job,takeId:'other'},physical),/REPORT_SCOPE_MISMATCH/)
+})

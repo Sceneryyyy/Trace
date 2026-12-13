@@ -7,6 +7,18 @@ using namespace Trace;
 void check(bool value,const char* message){if(!value)throw std::runtime_error(message);}
 int main(){try{
  unsigned cases=0;
+ {
+  ReplayBuffer ring({8000,2,32,32,8,0,true},1);
+  std::vector<float> stereo(8003*2);
+  for(size_t i=0;i<stereo.size();++i)stereo[i]=float(i)/16384.f;
+  ring.push(stereo.data(),8000,EstimatedSilence);
+  ring.push(stereo.data()+16000,3,Gap);
+  const auto clip=ring.freeze();
+  check(clip->originFrame==3&&clip->frames()==8000,"wrong wrapped interval");
+  check(std::equal(clip->samples.begin(),clip->samples.end(),stereo.begin()+6,stereo.end()),"wrapped stereo order");
+  check(clip->qualityFlags.size()==8000&&clip->qualityFlags[7996]==EstimatedSilence&&clip->qualityFlags[7997]==Gap,"quality wrap shifted");
+ }
+
  for(auto rate:{8000U,44100U,48000U,96000U})for(auto channels:{1U,2U}){
   ReplayBuffer buffer({rate,channels,32,32,channels*4,0,true});std::vector<float> pcm(kBlockFrames*channels,.25f);
   buffer.push(pcm.data(),7,Silent);buffer.push(pcm.data(),11,EstimatedSilence|Silent);buffer.push(pcm.data(),13,Gap|Missing);buffer.push(pcm.data(),17);

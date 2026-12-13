@@ -169,7 +169,7 @@ async function main(){
    await wait('(()=>{const f=window.__state().playback;return Number(f.startFrame)<Number(f.positionFrame)&&Number(f.endFrame)>Number(f.positionFrame)})()')
    assert.equal(await ev('document.querySelector(".timeline-tag-ruler").getAttribute("aria-valuenow")'),String(Number(await ev('window.__state().playback.positionFrame'))/48000))
    report.checks.push('One-hour overview: pointer drag and hover wheel pan while playing, preserve cursor and selection; Home/End reach boundaries and ruler click seeks silently')
-   assert.equal(await ev('document.querySelector(".timeline-selection-range").textContent'),'0.25 s – 0.5 s')
+   assert.equal(await ev('document.querySelector(".timeline-selection-range").textContent'),'00:00.250 – 00:00.500')
    await click('.timeline-selection-tools button:nth-child(2)');assert.equal(await ev('document.querySelector(".timeline-selection-tools button:nth-child(2)").ariaPressed'),'true')
    assert.equal(await ev('document.querySelector(".wave-panel .timeline-modes")'),null)
    await click('.timeline-selection-tools button:first-child')

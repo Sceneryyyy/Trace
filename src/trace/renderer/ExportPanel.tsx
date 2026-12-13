@@ -60,7 +60,7 @@ export function ExportItems({items,takeId,jobs,disabled,run}:{items:ExportView[]
    </div>
    {!active&&item.phase!=='ready'&&<ActionMenu label="未完成成品管理" items={[{label:'打开目录',onSelect:()=>run('export.openFolder',{exportId:item.id})},{label:'移除成品',attributes:{'data-remove-export':''},disabled,danger:true,onSelect:()=>run('library.remove',{takeId,exportId:item.id})}]}/>}
    {active&&<progress max="1" value={item.fraction||undefined} aria-label="导出进度"/>}
-   {item.delivery&&<div className="delivery-status"><span>{item.delivery.phase==='ready'?'已另存到 '+item.delivery.directory:item.delivery.phase==='failed'?'另存未完成：'+userError(item.delivery.error):item.delivery.phase==='copying'?'正在另存成品…':'导出完成后另存成品'}</span></div>}
+   {item.delivery&&<div className="delivery-status"><span>{item.delivery.phase==='ready'?'已另存到 '+item.delivery.directory:item.delivery.phase==='failed'?'副本未保存，请检查空间或重新选择目录。':item.delivery.phase==='copying'?'正在另存成品…':'导出完成后另存成品'}</span></div>}
     {item.error&&<details className="take-error"><summary>{userError(item.error)}</summary><code>{item.error}</code></details>}
    {job?.phase==='ready'&&job.summary&&<dl className="analysis-summary"><div><dt>成品 I · LUFS</dt><dd>{value(job.summary.integratedToCursor)}</dd></div><div><dt>LRA · LU</dt><dd>{value(job.summary.loudnessRange)}</dd></div><div><dt>MAX TP · dBTP</dt><dd>{value(job.summary.maxTruePeak)}</dd></div></dl>}
    {job&&!['ready','failed','cancelled'].includes(job.phase)&&<span>正在分析成品…</span>}

@@ -93,10 +93,10 @@ export class PlaybackService {
  setOutputDevice(id:string):void{if(this.current&&!this.current.outputReady){this.current.deviceId=id;this.changed()}}
  view():PlaybackView|null{
   const c=this.current;if(!c)return null
-  const job=this.analyses.snapshots().find(job=>job.id===c.analysisId)
+  const jobs=this.analyses.snapshots(),job=jobs.find(job=>job.id===c.analysisId)
   return {readonlyCapture:c.source.readonlyCapture,timeOffsetSeconds:c.timeOffsetSeconds,outputReady:c.outputReady,temporary:c.temporary,id:c.id,takeId:c.source.takeId,role:c.source.role,regionId:c.source.regionId,exportId:c.source.exportId,label:c.source.label,phase:c.phase,error:c.error,
    positionFrame:c.positionFrame,totalFrames:c.source.frames,sampleRate:c.source.sampleRate,channelCount:c.source.channelCount,
-    assetFormat:c.source.assetFormat,analysisError:job?.error||null,generation:c.generation,analysisId:c.analysisId,analysisPhase:c.temporary?'ready':job?.phase||'queued',selectionAnalysis:c.selectionAnalysis||this.analyses.snapshots().find(job=>job.id===c.selectionAnalysisId),gain:this.gain,loop:c.loop,follow:c.follow,selection:c.selection,selectionReference:c.selectionReference,selectionPreview:c.selectionPreview,
+    assetFormat:c.source.assetFormat,analysisError:job?.error||null,generation:c.generation,analysisId:c.analysisId,analysisPhase:c.temporary?'ready':job?.phase||'queued',selectionAnalysis:c.selectionAnalysis||jobs.find(job=>job.id===c.selectionAnalysisId),gain:this.gain,loop:c.loop,follow:c.follow,selection:c.selection,selectionReference:c.selectionReference,selectionPreview:c.selectionPreview,
    startFrame:c.startFrame,endFrame:c.endFrame}
  }
   async openReplay(deviceId:string,info=this.native.replayFreeze(),timeOffsetSeconds=Number(info.captureStartFrame)/info.sampleRate,label='系统声音 · 历史',markers:ReviewMarker[]=[]):Promise<void>{
@@ -225,13 +225,20 @@ seek(id:string,positionFrame:string,resume:boolean):void{
   const c=this.context(id),start=BigInt(startFrame),end=BigInt(endFrame)
   if(start<0n||end<=start||end>BigInt(c.source.frames))throw Error('INVALID_SELECTION')
   const changed=c.selection?.startFrame!==startFrame||c.selection?.endFrame!==endFrame
+  // Scheduling can throw or synchronously publish state. Keep the previous
+  // selection and its lease intact until the replacement is retained.
+  const previous=c.selectionAnalysisId
+  if(changed&&!c.temporary){
+   const next=this.analyses.start({...c.source,range:{startFrame,endFrame},
+    frames:String(end-start),label:c.source.label+' · 选区'},true)
+   this.analyses.retain(next)
+   c.selectionAnalysisId=next
+  }
   c.selection={startFrame,endFrame};c.loop=loop
+  if(changed&&previous)this.analyses.release(previous,true)
   if(changed&&c.temporary){
    c.selectionAnalysis={id:randomUUID(),takeId:c.source.takeId,role:'source',label:'临时缓存 · 选区',phase:'queued',frames:'0',totalFrames:(end-start).toString(),sampleRate:c.source.sampleRate,channelCount:c.source.channelCount,error:null,selectionRange:{startFrame,endFrame}}
    this.replaySelectionNext=c;void this.drainReplaySelection()
-  }else if(changed){
-   if(c.selectionAnalysisId){this.analyses.release(c.selectionAnalysisId,true)}
-   c.selectionAnalysisId=this.analyses.start({...c.source,range:{startFrame,endFrame},frames:(end-start).toString(),label:c.source.label+' · 选区'});this.analyses.retain(c.selectionAnalysisId)
   }
    if(changed||preview)c.lastPreview='selection'
    if(preview)return
@@ -292,7 +299,7 @@ seek(id:string,positionFrame:string,resume:boolean):void{
       playing:false,loop:c.loop,clockAccurate:false,rawModeApplied:false}
     }
 if(c.follow&&!c.selectionPreview&&native.playing&&(BigInt(native.positionFrame)<BigInt(c.startFrame)||BigInt(native.positionFrame)>=BigInt(c.endFrame))){this.follow(c.id,true);return}
-   const generation=c.generation,job=this.analyses.snapshots().find(job=>job.id===c.analysisId)
+   const generation=c.generation,jobs=this.analyses.snapshots(),job=jobs.find(job=>job.id===c.analysisId)
    let metrics=emptyMetrics(c.source.channelCount)
    if(c.temporary){
     const current=this.native.replayView(native.positionFrame,c.startFrame,c.endFrame,c.timeline?0:c.width)
@@ -316,7 +323,7 @@ if(c.follow&&!c.selectionPreview&&native.playing&&(BigInt(native.positionFrame)<
    const instruments=await this.instrumentQuery?.(c.temporary?{kind:'replay',...c.replayInfo!,sampleRate:c.source.sampleRate,positionFrame:native.positionFrame}:{kind:'file',identity:c.analysisId,sources:c.source.sources.map(nativeFilePath),sampleRate:c.source.sampleRate,positionFrame:native.positionFrame,...c.source.decodeRange})
    if(this.current!==c||c.generation!==generation||c.viewGeneration!==viewGeneration)return
    const fileView:FileView={cursorFrame:c.selectionPreview==='reference'?c.positionFrame:undefined,timeOffsetSeconds:c.timeOffsetSeconds,temporary:c.temporary,totalFrames:c.source.frames,startFrame:c.startFrame,endFrame:c.endFrame,selection:c.selection,
-     playingIntent:c.desiredPlaying,analysisId:c.analysisId,analysisError:job?.error||null,analysisPhase:c.temporary?'ready':job?.phase||'queued',selectionAnalysis:c.selectionAnalysis||this.analyses.snapshots().find(job=>job.id===c.selectionAnalysisId),wholeFileIntegrated:metrics.wholeFileIntegrated}
+     playingIntent:c.desiredPlaying,analysisId:c.analysisId,analysisError:job?.error||null,analysisPhase:c.temporary?'ready':job?.phase||'queued',selectionAnalysis:c.selectionAnalysis||jobs.find(job=>job.id===c.selectionAnalysisId),wholeFileIntegrated:metrics.wholeFileIntegrated}
    return {instruments,protocolVersion:1,sourceKind:'file',sourceId:c.id,epochId:'0',measurementEpoch:'0',measurementConfigId,active:native.playing,error:native.error,
     format:native.format,positionFrame:native.positionFrame,measurementFrames:native.positionFrame,levelIndexFrame:metrics.levelIndexFrame,loudnessIndexFrame:metrics.loudnessIndexFrame,
     continuity:native.error?'unknown':c.source.continuity||'complete',channels:metrics.channels,momentary:metrics.momentary,shortTerm:metrics.shortTerm,integratedToCursor:metrics.integratedToCursor,

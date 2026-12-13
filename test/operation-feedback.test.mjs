@@ -27,3 +27,24 @@ test('an encoded result is not reported as delivered while copying is pending or
  job.delivery.phase='failed';job.delivery.error='EACCES';assert.equal(exportNotice(job).failed,true)
  job.delivery.phase='ready';assert.equal(exportNotice(job).ready,true);assert.match(exportNotice(job).message,/已另存/)
 })
+
+test('automatic MP3/AAC cannot announce success between source close and enqueue',()=>{
+ const take={id:'t',status:'ready',name:'clip'}
+ assert.equal(recordNotice(take).ready,true)
+ for(const automaticFormat of ['mp3','aac']){
+  const pending=recordNotice({...take,automaticFormat})
+  assert.equal(pending.ready,false)
+  assert.match(pending.message,/正在生成/)
+ }
+ assert.match(exportNotice({phase:'cancelled',label:'clip'}).message,/已取消/)
+ assert.match(exportNotice({phase:'ready',delivery:{phase:'failed',error:'ENOENT'}}).message,/副本未保存/)
+})
+
+test('selection endpoints stay distinct at minute boundaries and short ranges expose frames',async()=>{
+ const outfile=resolve('artifacts/iteration/time.cjs')
+ await build({entryPoints:['src/trace/renderer/time.ts'],outfile,bundle:true,platform:'node'})
+ const {selectionTimeLabel:label}=(await import(pathToFileURL(outfile))).default
+ assert.equal(label({startFrame:'5760000',endFrame:'5760064'},48000),'02:00.000 – 02:00.001 · 64 帧')
+ assert.match(label({startFrame:'0',endFrame:'1'},96000),/1 帧/)
+ assert.equal(label({startFrame:'59900',endFrame:'60100'},1000),'00:59.900 – 01:00.100')
+})

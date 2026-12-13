@@ -44,8 +44,8 @@ test('loss of parent IPC cancels and reaps the real encoder',options,async()=>{
 test('supervisor hard kill stops descendants before failure/retry',options,async()=>{
  if(process.platform==='win32')return // Native Job Object acceptance is in the Windows tier.
  const root=await mkdtemp(join(tmpdir(),'trace-tree-')),file=join(root,'writes');let supervisor
- const grandchild="require('fs').appendFileSync(process.argv[1],'x');setInterval(()=>require('fs').appendFileSync(process.argv[1],'x'),15)"
- const encoder="require('child_process').spawn(process.execPath,['-e',process.argv[1],process.argv[2]],{stdio:'ignore'});setTimeout(()=>process.stdout.write(String(process.ppid)+'\\n'),100);setInterval(()=>{},1000)"
+ const grandchild="require('fs').appendFileSync(process.argv[1],'x');process.stdout.write('ready');setInterval(()=>require('fs').appendFileSync(process.argv[1],'x'),15)"
+ const encoder="const child=require('child_process').spawn(process.execPath,['-e',process.argv[1],process.argv[2]],{stdio:['ignore','pipe','ignore']});child.stdout.once('data',()=>process.stdout.write(String(process.ppid)+'\\n'));setInterval(()=>{},1000)"
  try{
   await assert.rejects(mediaProcess(process.execPath,['-e',encoder,grandchild,file],{line:line=>{supervisor=Number(line);process.kill(supervisor,'SIGKILL')}}),/MEDIA_PROCESS_FAILED/)
   assert(supervisor>0);const before=(await stat(file)).size

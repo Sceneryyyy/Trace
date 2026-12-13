@@ -16,6 +16,12 @@ preview.36 增加 `capture.open {}`、`capture.export {playbackId,mode,selection
 
 preview.34：`TakeSummary.continuity` 新增可选值 `complete/gaps/estimated-silence/unknown`，复用既有来源质量判定以呈现列表警告。录音列表通过前端有界意图调度复用 `file.open` 与 `playback.play/pause`，以回复中的播放 ID、role/regionId/exportId 及请求代次核对来源；协议版本、命令白名单、会话与缓存格式不变。见 [87](archive/iterations/87-RECORDING-LIBRARY-ITERATION.md)。
 
+## v0.4.1 选区与成品状态
+
+`TakeSummary.automaticFormat` 为可选的 `mp3` 或 `aac`。源文件 ready 与自动成品 ready 分别判断，自动任务创建前不提示成品完成。WAV 沿用原流程。
+
+选区分析申请或保留失败时继续使用原选区和任务。生成报告和仅分析会话时，核对请求来源、逻辑选区、解码偏移及缓存实际起止帧。任一不匹配返回 `REPORT_SCOPE_MISMATCH`。录音文件、分析缓存及会话格式不变。
+
 ## 版本与基本类型
 
 2026-10-19 本地显示增量：声谱呈现 `configKey` 加入投影标识 `mel-700-v2`，用于拒绝旧投影结果；原始 FFT 瓦片、概览存储、分析缓存、计量配置、Request/Reply 与声谱设置版本不变。概览 raster 复用新行频点范围，精确点查仍返回原始 bin。详见 [91](91-SPECTROGRAM-PORT-PREVIEW35.md)。

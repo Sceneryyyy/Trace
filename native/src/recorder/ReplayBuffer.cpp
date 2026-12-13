@@ -36,13 +36,17 @@ std::shared_ptr<ReplayClip> ReplayBuffer::freeze(bool publishedOnly)const{
  auto out=std::make_shared<ReplayClip>();out->format=format_;out->format.containerBits=out->format.validBits=32;out->format.blockAlign=format_.channels*4;out->format.floatingPoint=true;
  out->originFrame=bounds.start;
  const auto first=rows_>history_.size()?rows_-history_.size():0;
- const auto count=end-out->originFrame;out->samples.resize(static_cast<size_t>(count)*format_.channels);
+ const auto count=end-out->originFrame;
  const auto at=out->originFrame%capacity_,head=std::min(count,capacity_-at);
- std::copy_n(samples_.data()+size_t(at)*format_.channels,size_t(head)*format_.channels,out->samples.data());
- if(head<count)std::copy_n(samples_.data(),size_t(count-head)*format_.channels,out->samples.data()+size_t(head)*format_.channels);
- out->qualityFlags.resize(static_cast<size_t>(count));
- std::copy_n(qualityFlags_.data()+size_t(at),size_t(head),out->qualityFlags.data());
- if(head<count)std::copy_n(qualityFlags_.data(),size_t(count-head),out->qualityFlags.data()+size_t(head));
+ // Construct each element once. PCM and quality must wrap at the same frame.
+ const auto copyRing=[&](const auto& ring,auto& target,size_t stride){
+  target.reserve(size_t(count)*stride);
+  const auto* start=ring.data()+size_t(at)*stride;
+  target.insert(target.end(),start,start+size_t(head)*stride);
+  if(head<count)target.insert(target.end(),ring.data(),ring.data()+size_t(count-head)*stride);
+ };
+ copyRing(samples_,out->samples,format_.channels);
+ copyRing(qualityFlags_,out->qualityFlags,1);
  out->history.reserve(static_cast<size_t>(rows_-first));
  for(auto i=first;i<rows_;++i){const auto& p=history_[i%history_.size()];if(p.wave.frame>=out->originFrame&&p.wave.frame<=end)out->history.push_back(p);}
  return out;

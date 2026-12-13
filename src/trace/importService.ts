@@ -131,12 +131,32 @@ export class ImportService {
  async relocate(id:string,path:string):Promise<void>{
   await this.held(id,async a=>{const fingerprint=await this.ops.fingerprint(path);if(a.document.source&&a.document.source.sha256!==fingerprint.sha256)throw Error('IMPORT_RELOCATE_CONTENT_CHANGED');if(fingerprint.path.toLowerCase().startsWith((this.store.root+sep).toLowerCase()))throw Error('IMPORT_SOURCE_INSIDE_CACHE');const old={sourcePath:a.document.sourcePath,source:a.document.source,sourceName:a.document.sourceName,status:a.document.status,error:a.document.error};a.document.sourcePath=fingerprint.path;a.document.sourceName=fingerprint.name;a.document.source=fingerprint;a.document.status=a.document.cache?'ready':'unprepared';a.document.error=null;try{await a.save()}catch(e){Object.assign(a.document,old);throw e}})
  }
- async refresh():Promise<void>{
+ // Cache negative observations only. A matching stat never authorizes use.
+ private mismatches=new WeakMap<StoredImportedAsset,{signature:string;checked:number}>()
+ async refresh(force=false):Promise<void>{
   if(this.paused||this.closing)return;if(this.refreshing)return this.refreshing
   const controller=new AbortController();this.refreshController=controller
   this.refreshing=(async()=>{for(const a of this.sessions()){if(controller.signal.aborted)return;const d=a.document,epoch=this.epoch(d.sessionId),valid=()=>!controller.signal.aborted&&this.epoch(d.sessionId)===epoch&&!this.holds.has(d.sessionId)&&!d.archived&&!this.preparing(d.sessionId);if(this.holds.has(d.sessionId)||this.preparing(d.sessionId))continue
    let next:ImportedDocument['status']=d.status,error=d.error
-   try{const s=await lstat(d.sourcePath);if(!s.isFile()||s.isSymbolicLink())throw Error('INVALID_IMPORT_FILE');if(d.source&&(String(s.size)!==d.source.bytes||s.mtimeMs!==d.source.mtimeMs||d.status==='missing'||d.status==='changed')){const fingerprint=await this.ops.fingerprint(d.sourcePath,controller.signal);if(!valid())continue;if(fingerprint.sha256!==d.source.sha256){next='changed';error='IMPORT_SOURCE_CHANGED'}else{d.source=fingerprint;d.sourcePath=fingerprint.path;await a.save();if(d.status==='missing'||d.status==='changed'){next=d.cache?'ready':'unprepared';error=null}}}}
+   try{
+    const stats=await lstat(d.sourcePath)
+    if(!stats.isFile()||stats.isSymbolicLink())throw Error('INVALID_IMPORT_FILE')
+    const signature=JSON.stringify([d.sourcePath,d.source?.sha256,stats.size,stats.mtimeMs,stats.ctimeMs])
+    const last=this.mismatches.get(a)
+    const unchangedMismatch=!force&&d.status==='changed'&&last?.signature===signature&&performance.now()-last.checked<60000
+    if(d.source&&!unchangedMismatch&&(String(stats.size)!==d.source.bytes||stats.mtimeMs!==d.source.mtimeMs||d.status==='missing'||d.status==='changed')){
+     const fingerprint=await this.ops.fingerprint(d.sourcePath,controller.signal)
+     if(!valid())continue
+     if(fingerprint.sha256!==d.source.sha256){
+      this.mismatches.set(a,{signature,checked:performance.now()})
+      next='changed';error='IMPORT_SOURCE_CHANGED'
+     }else{
+      this.mismatches.delete(a)
+      d.source=fingerprint;d.sourcePath=fingerprint.path;await a.save()
+      if(d.status==='missing'||d.status==='changed'){next=d.cache?'ready':'unprepared';error=null}
+     }
+    }
+   }
    catch(e){if(controller.signal.aborted)return;next=missing(e)?'missing':'failed';error=String(e)}
    if(!valid())continue
    if(next!==d.status||error!==d.error){await this.release(d.sessionId);if(!valid())continue;d.status=next;d.error=error;await a.save().catch(()=>{});this.changed()}

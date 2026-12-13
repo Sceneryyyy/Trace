@@ -1,3 +1,4 @@
+import {reportPhysicalRange} from './reportScope'
 import {readMetadata} from './metadataFile'
 import {configureSpectralDiskRegistry,spectralDiskUsage} from './spectralDiskBudget'
 import {SpectrogramService} from './spectrogramService'
@@ -466,6 +467,7 @@ async function chooseImportFiles(single=false):Promise<string[]>{
 }
 function makeReportInput(playbackId:string,scope:'whole'|'selection'):ReportInput{
  const c=playback.reportContext(playbackId,scope==='selection'),a=analyses.reportInput(c.analysisId),imported=imports.has(c.source.takeId)
+ const physicalRange=reportPhysicalRange(c.source,scope==='selection'?c.range:undefined,a.source,a.manifest.sourceRange)
  const notes:string[]=[];let integrity:import('./reportTypes').ReportSource['integrity']['state']='complete'
  const archived=captureSources.get(c.source.takeId)?.manifest
  if(archived){integrity=archived.source.integrity.state;notes.push(...archived.source.integrity.notes)}
@@ -475,7 +477,7 @@ function makeReportInput(playbackId:string,scope:'whole'|'selection'):ReportInpu
  else if(continuity==='gaps'){integrity='gaps';notes.push('原录音包含多个采集区域或中断；当前文件按内容时间排列。')}
  else if(continuity==='unknown'){integrity='unknown';notes.push('原采集质量信息不足，不能确认录音完整。')}
  else if(continuity==='estimated-silence'){integrity='estimated';notes.push('原采集含估计静音或估计时钟边界。')}}
- return {playbackId,request:{version:1,source:{origin:archived?archived.source.origin:imported?'imported':'recording',label:c.source.label,takeId:c.source.takeId,role:c.source.role,regionId:c.source.regionId,exportId:c.source.exportId,format:assetFormatLabel(c.source.assetFormat)||c.source.sampleRate+' Hz',sourceFrames:c.source.frames,scope:{kind:scope,...c.range},integrity:{state:integrity,notes},physicalRange:a.manifest.sourceRange},cacheDirectory:a.directory,cacheKey:a.manifest.cacheKey,sourceFiles:a.source.sources},retain:()=>{try{analyses.retain(c.analysisId);return()=>analyses.release(c.analysisId)}catch(error){if(!String(error).includes('UNKNOWN_ANALYSIS_JOB'))throw error;return()=>{}}}}
+ return {playbackId,request:{version:1,source:{origin:archived?archived.source.origin:imported?'imported':'recording',label:c.source.label,takeId:c.source.takeId,role:c.source.role,regionId:c.source.regionId,exportId:c.source.exportId,format:assetFormatLabel(c.source.assetFormat)||c.source.sampleRate+' Hz',sourceFrames:c.source.frames,scope:{kind:scope,...c.range},integrity:{state:integrity,notes},physicalRange},cacheDirectory:a.directory,cacheKey:a.manifest.cacheKey,sourceFiles:a.source.sources},retain:()=>{try{analyses.retain(c.analysisId);return()=>analyses.release(c.analysisId)}catch(error){if(!String(error).includes('UNKNOWN_ANALYSIS_JOB'))throw error;return()=>{}}}}
 }
 async function reviewSource(playbackId:string,analysisId?:string){
  if(backgroundBlocked())throw Error('RECORDING_ACTIVE')
@@ -609,12 +611,59 @@ async function chooseDirectory():Promise<boolean>{
     await recordings.setDirectory(result.filePaths[0]);update({recordDirectoryError:null});savePreferences();return true
   }finally{managingLibrary=false;syncRecordingState();resumeInput()}
 }
+async function dispatchPlayback(request:Request):Promise<void>{
+  switch(request.command){
+    case 'playback.play':
+    case 'playback.previewSelection':
+    case 'playback.switchSelectionPreview': {
+      if(recordings.busy())throw Error('RECORDING_ACTIVE')
+      if(playback.view()?.id!==request.payload.playbackId)throw Error('STALE_PLAYBACK_SOURCE')
+      const id=request.payload.playbackId as string
+      if(!playback.outputActive()){engine.stop();update({active:false,error:null})}
+      try{
+        if(request.command==='playback.previewSelection'){
+          await playback.previewSelection(id,request.payload.startFrame as string,request.payload.endFrame as string)
+          await updateReferenceSelection()
+        }else if(request.command==='playback.switchSelectionPreview')await playback.switchSelectionPreview(id)
+        else await playback.play(id)
+      }catch(error){resumeInput();throw error}
+      break
+    }
+    case 'playback.setSelectionReference':
+      if(recordings.busy())throw Error('RECORDING_ACTIVE')
+      playback.setSelectionReference(request.payload.playbackId as string);break
+    case 'playback.pause':
+      await playback.pause(request.payload.playbackId as string);resumeInput();break
+    case 'playback.seek':
+      if(playback.outputActive())await playback.pause(request.payload.playbackId as string)
+      playback.seek(request.payload.playbackId as string,request.payload.positionFrame as string,false);resumeInput();break
+    case 'playback.volume':{const id=request.payload.playbackId as string,slot=references.activeSlot,gain=request.payload.gain as number;if(playback.view()?.id!==id)throw Error('STALE_PLAYBACK_SOURCE');playback.volume(id,slot?references.setAuditionVolume(slot,gain):gain);break}
+    case 'playback.clearSelection':
+    case 'playback.selection': {
+      const id=request.payload.playbackId as string
+      if(playback.view()?.id===id&&playback.view()?.selectionPreview){await playback.pause(id);resumeInput()}
+      if(request.command==='playback.clearSelection')playback.clearSelection(id)
+      else playback.selection(id,request.payload.startFrame as string,request.payload.endFrame as string,request.payload.loop as boolean)
+      await updateReferenceSelection();break
+    }
+    case 'playback.retryAnalysis':
+      if(recordings.busy())throw Error('RECORDING_ACTIVE')
+      if(playback.view()?.id!==request.payload.playbackId)throw Error('STALE_PLAYBACK_SOURCE')
+      if(playback.outputActive()){await playback.pause(request.payload.playbackId as string);resumeInput()}
+      playback.retryAnalysis(request.payload.playbackId as string);break
+    case 'playback.follow':playback.follow(request.payload.playbackId as string,request.payload.enabled as boolean);break
+    case 'playback.window':playback.window(request.payload.playbackId as string,request.payload.startFrame as string,request.payload.endFrame as string,request.payload.pixelWidth as number);break
+    default:throw Error('INVALID_PLAYBACK_COMMAND')
+  }
+}
+
 async function dispatch(request:Request):Promise<Reply>{
   try{
     if(isMutation(request.command)&&request.expectedStateRevision!==state.revision)throw Error('STALE_REQUEST')
     if(testMode&&isMutation(request.command))console.log('TRACE_CONTROL',JSON.stringify({command:request.command,revision:state.revision,at:new Date().toISOString()}))
     let data:unknown=null
-    switch(request.command){
+    if(request.command.startsWith('playback.'))await dispatchPlayback(request)
+    else switch(request.command){
       case 'reference.set':{const source=request.payload as ExportSource;const session=assets.session(source.takeId);await holdReviewRetention();
        // Resuming unconditionally would let source hashing and deletion run
        // during a recording; match the rule applied in syncRetentionState.
@@ -624,10 +673,10 @@ async function dispatch(request:Request):Promise<Reply>{
       case 'reference.activate':await activateReference(request.payload.slot as ReferenceSlot,request.payload.atStart===true);break
       case 'reference.match':{references.observe(playback.view());references.setMatching(request.payload.enabled as boolean);const slot=references.activeSlot,file=playback.view();if(slot&&file)playback.volume(file.id,references.markAudition(slot));break}
       case 'reference.configure':references.configure(request.payload.offsetNs as string,request.payload.linked as boolean);await referenceSpectrum.cancel();break
-      case 'reference.retry':await imports.refresh();await references.retry();break
+      case 'reference.retry':await imports.refresh(true);await references.retry();break
       case 'reference.range':{const slot=request.payload.slot as ReferenceSlot,range={startFrame:request.payload.startFrame as string,endFrame:request.payload.endFrame as string},peer=references.peer(slot);if(!peer)throw Error('REFERENCE_SOURCE_MISSING');await references.range(slot,range);const file=playback.view();if(references.activeSlot===slot&&file){if(range.startFrame==='0'&&range.endFrame===peer.source.frames)playback.clearSelection(file.id);else playback.selection(file.id,range.startFrame,range.endFrame,false);playback.volume(file.id,references.markAudition(slot))}break}
       case 'imports.choose':{const paths=await chooseImportFiles();data=paths.length?await acceptImportFiles(paths):{accepted:[],errors:[]};break}
-      case 'imports.refresh':await imports.refresh();syncImportState();break
+      case 'imports.refresh':await imports.refresh(true);syncImportState();break
       case 'imports.cancel':imports.cancel(request.payload.assetId as string);break
       case 'imports.prepare':imports.prepare(request.payload.assetId as string,request.payload.acceptChanged as boolean);break
       case 'imports.clearCache':await imports.clearCache(request.payload.assetId as string);break
@@ -967,46 +1016,6 @@ async function dispatch(request:Request):Promise<Reply>{
       case 'file.close':
         if(!playback.active())throw Error('FILE_MODE_NOT_ACTIVE')
         await closeInspection();break
-      case 'playback.play':
-      case 'playback.previewSelection':
-      case 'playback.switchSelectionPreview': {
-        if(recordings.busy())throw Error('RECORDING_ACTIVE')
-        if(playback.view()?.id!==request.payload.playbackId)throw Error('STALE_PLAYBACK_SOURCE')
-        const id=request.payload.playbackId as string
-        if(!playback.outputActive()){engine.stop();update({active:false,error:null})}
-        try{
-          if(request.command==='playback.previewSelection'){
-            await playback.previewSelection(id,request.payload.startFrame as string,request.payload.endFrame as string)
-            await updateReferenceSelection()
-          }else if(request.command==='playback.switchSelectionPreview')await playback.switchSelectionPreview(id)
-          else await playback.play(id)
-        }catch(error){resumeInput();throw error}
-        break
-      }
-      case 'playback.setSelectionReference':
-        if(recordings.busy())throw Error('RECORDING_ACTIVE')
-        playback.setSelectionReference(request.payload.playbackId as string);break
-      case 'playback.pause':
-        await playback.pause(request.payload.playbackId as string);resumeInput();break
-      case 'playback.seek':
-        if(playback.outputActive())await playback.pause(request.payload.playbackId as string)
-        playback.seek(request.payload.playbackId as string,request.payload.positionFrame as string,false);resumeInput();break
-      case 'playback.volume':{const id=request.payload.playbackId as string,slot=references.activeSlot,gain=request.payload.gain as number;if(playback.view()?.id!==id)throw Error('STALE_PLAYBACK_SOURCE');playback.volume(id,slot?references.setAuditionVolume(slot,gain):gain);break}
-      case 'playback.clearSelection':
-      case 'playback.selection': {
-        const id=request.payload.playbackId as string
-        if(playback.view()?.id===id&&playback.view()?.selectionPreview){await playback.pause(id);resumeInput()}
-        if(request.command==='playback.clearSelection')playback.clearSelection(id)
-        else playback.selection(id,request.payload.startFrame as string,request.payload.endFrame as string,request.payload.loop as boolean)
-        await updateReferenceSelection();break
-      }
-      case 'playback.retryAnalysis':
-        if(recordings.busy())throw Error('RECORDING_ACTIVE')
-        if(playback.view()?.id!==request.payload.playbackId)throw Error('STALE_PLAYBACK_SOURCE')
-        if(playback.outputActive()){await playback.pause(request.payload.playbackId as string);resumeInput()}
-        playback.retryAnalysis(request.payload.playbackId as string);break
-      case 'playback.follow':playback.follow(request.payload.playbackId as string,request.payload.enabled as boolean);break
-      case 'playback.window':playback.window(request.payload.playbackId as string,request.payload.startFrame as string,request.payload.endFrame as string,request.payload.pixelWidth as number);break
       case 'export.start':{
         if(recordings.busy())throw Error('RECORDING_ACTIVE')
         const source:ExportSource={takeId:request.payload.takeId as string,role:request.payload.role as ExportSource['role'],
@@ -1208,7 +1217,8 @@ app.whenReady().then(async()=>{
     try{
     const skip=(!window.isVisible()||window.isMinimized())&&++displayTick%10!==0
     const record=engine.recordStatus()
-    const source=engine.snapshot(skip?10:state.windowSeconds,skip?1:900)
+    const statusOnly=skip||playback.active()
+    const source=engine.snapshot(statusOnly?5:state.windowSeconds,statusOnly?1:900)
     liveMarkers.sync(liveMarkerRange(source));publishLiveMarkers()
     recordings.observe(record,{recoverable:source.diagnostics.sourceRecoverable===true,error:source.error});releaseRecordingCapture()
     if(source.error&&state.error!==source.error)update({active:false,error:source.error})

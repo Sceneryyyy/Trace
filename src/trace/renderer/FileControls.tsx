@@ -1,5 +1,6 @@
 import type {Command,PlaybackView,FileView,Metric} from '../shared'
 import {FileFormat} from './WorkbenchFeedback'
+import {userError} from '../userErrors'
 import {timecode} from './time'
 type Props={live?:boolean;file:PlaybackView;busy:boolean;run:(command:Command,payload?:Record<string,unknown>)=>void}
 function TimelineActionIcon({kind}:{kind:'reset'|'follow'}):React.JSX.Element{
@@ -40,6 +41,6 @@ export function SelectionStats({view,rate}:{view:FileView;rate:number}):React.JS
    <div><dt>I · LUFS</dt><dd>{metric(job.summary.integratedToCursor)}</dd></div>
    <div><dt>LRA{length<BigInt(rate)*60n?' 暂估':''} · LU</dt><dd>{metric(job.summary.loudnessRange)}</dd></div>
    <div><dt>MAX TP · dBTP</dt><dd>{metric(job.summary.maxTruePeak)}</dd></div>
-  </dl>:<p>{job?.phase==='failed'?'选区分析失败：'+job.error:job?.phase==='cancelled'?'选区分析已取消':'选区分析中…'}</p>}
+  </dl>:<p>{job?.phase==='failed'?'选区分析失败：'+userError(job.error):job?.phase==='cancelled'?'选区分析已取消':'选区分析中…'}</p>}
  </section>
 }

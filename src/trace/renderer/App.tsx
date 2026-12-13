@@ -222,9 +222,11 @@ export default function App(): React.JSX.Element {
   },[fileLanding,state.playback?.outputReady,run])
   useEffect(()=>{
     if(!libraryOpen)return
-    const refresh=()=>{void command('imports.refresh').catch(()=>{});if(!current.current.currentRecord&&!refreshingLibrary.current){refreshingLibrary.current=true;void command('library.refresh').catch(()=>{}).finally(()=>{refreshingLibrary.current=false})}}
-    refresh();const timer=setInterval(refresh,5000);window.addEventListener('focus',refresh)
-    return()=>{clearInterval(timer);window.removeEventListener('focus',refresh)}
+    const refresh=()=>{if(!current.current.currentRecord&&!refreshingLibrary.current){refreshingLibrary.current=true;void command('library.refresh').catch(()=>{}).finally(()=>{refreshingLibrary.current=false})}}
+    // The main process owns the import watcher. Refresh on entry and focus only.
+    const onFocus=()=>{void command('imports.refresh').catch(()=>{});refresh()}
+    onFocus();const timer=setInterval(refresh,5000);window.addEventListener('focus',onFocus)
+    return()=>{clearInterval(timer);window.removeEventListener('focus',onFocus)}
   },[libraryOpen,command])
   async function saveCache(source:{deviceId:string}|{playbackId:string;useSelection:boolean}):Promise<void>{
     latest.current.delete('inspect');latest.current.delete('seek');presentation.cancel()
@@ -354,6 +356,21 @@ export default function App(): React.JSX.Element {
     spectrum:<AnalysisSettings kind="spectrum" value={instrumentSettings} apply={configureInstruments}/>,
     soundfield:<AnalysisSettings kind="soundfield" value={instrumentSettings} apply={configureInstruments}/>
   }),[spectrogramSettings,configureSpectrogram,instrumentSettings,configureInstruments])
+  const [settingsError,setSettingsError]=useState('')
+  useEffect(()=>{if(modal!=='settings')setSettingsError('')},[modal])
+  const applySettings:Parameters<typeof DisplaySettingsForm>[0]['apply']=async(value,confirmExitWhileRecording,theme,liveCacheSeconds)=>{
+    try{
+      if(!isRecording&&JSON.stringify(draft)!==JSON.stringify(state.recordSettings))await command('record.configure',draft)
+      await command('view.settings',value)
+      await command('view.theme',{theme})
+      await command('app.configure',{confirmExitWhileRecording})
+      if(liveCacheSeconds!==(state.liveCacheSeconds??defaultLiveCacheSeconds))await command('cache.configure',{seconds:liveCacheSeconds})
+      setModal(null)
+    }catch(error){
+      setSettingsError('部分设置可能已经生效。'+userError(error))
+    }
+  }
+
   return <main className="trace-app library-layout" onDragOver={e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();e.dataTransfer.dropEffect='copy'}}} onDrop={e=>{if(!e.dataTransfer.files.length)return;e.preventDefault();const files=Array.from(e.dataTransfer.files);void window.trace.importFiles(files).then(result=>{setMessage(result.errors.map(e=>e.name+'：'+userError(e.message)).join('；'));if(result.accepted.length||result.errors.length)showLibrary()}).catch(error=>setMessage(userError(error)))}}>
     <div className="trace-main" inert={libraryOpen&&libraryNarrow&&!modal?true:undefined}>
     <header className="topbar">
@@ -464,6 +481,7 @@ export default function App(): React.JSX.Element {
         if(e.key==='Tab'){const nodes=Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),summary,[tabindex="0"]')).filter(node=>node.tabIndex>=0&&node.checkVisibility());const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}}
       }}>
         <header><h2 id="modal-title">{modal==='device'?'采集设备':modal==='settings'?'设置与帮助':modal==='export'?'导出音频':modal==='capture'?'Trace 会话':'音频文件'}</h2><button aria-label="关闭对话框" onClick={()=>setModal(null)}>×</button></header>
+        {modal==='settings'&&settingsError&&<p className="error-banner" role="alert">{settingsError}</p>}
         {modal==='device'?    <div className="settings-content device-settings">
       <label className="source-select">系统播放设备<select aria-label="系统播放设备" title={selected?.label} value={state.deviceId} disabled={busy||isRecording||Boolean(file?.outputReady)} onChange={e => run('devices.select', { deviceId: e.target.value })}>
         {!state.deviceId && <option value="">选择播放设备</option>}
@@ -473,7 +491,25 @@ export default function App(): React.JSX.Element {
       <div className="device-format">{format ? <><b>{format.sampleRate / 1000} <span>kHz</span></b><span>{format.channelCount === 1 ? '单声道' : '双声道'}</span><span>{format.encoding === 'ieee-float' ? 'Float ' : 'PCM '}{format.containerBits}</span></> : <span>等待设备格式</span>}</div>
     </div>
 
-:modal==='capture'&&state.capturePreview?<CaptureAnalysisPanel key={state.captureOpenedId} archiveId={state.captureOpenedId!} preview={state.capturePreview} request={command}/>:modal==='settings'?<DisplaySettingsForm initialSection={initialSettingsSection} targets={targets} recording={<fieldset className="recording-settings-group" disabled={busy||isRecording}><RecordSettingsForm embedded value={draft} change={setDraft} busy={busy||isRecording} directoryBusy={Boolean(state.exportJobs?.some(j=>!['ready','failed','cancelled'].includes(j.phase)))} sourceRate={format?.sampleRate} sourceChannels={format?.channelCount} capacity={state.recordingCapacity?.directory===state.recordDirectory?state.recordingCapacity:undefined} directory={state.recordDirectory} chooseDirectory={()=>run('record.chooseDirectory')} apply={()=>{}}/></fieldset>} support={state.support} confirmExit={state.confirmExitWhileRecording!==false} theme={state.instrumentTheme||defaultThemeId} liveCacheSeconds={state.liveCacheSeconds??defaultLiveCacheSeconds} activeLiveCacheSeconds={state.active?state.activeLiveCacheSeconds:undefined} markerShortcuts={state.markerShortcuts} markerShortcutConflict={state.markerShortcutConflict} request={command} value={{...displaySettings,waveGain:gain}} busy={busy} apply={(value,confirmExitWhileRecording,theme,liveCacheSeconds)=>(!isRecording&&JSON.stringify(draft)!==JSON.stringify(state.recordSettings)?command('record.configure',draft):Promise.resolve()).then(()=>command('view.settings',value)).then(()=>command('view.theme',{theme})).then(()=>command('app.configure',{confirmExitWhileRecording})).then(()=>liveCacheSeconds!==(state.liveCacheSeconds??defaultLiveCacheSeconds)?command('cache.configure',{seconds:liveCacheSeconds}):undefined).then(()=>setModal(null)).catch(()=>{})}/>:modal==='export'&&exportSource?exportDescription?<ExportDialog source={exportSource} description={exportDescription} saved={state.lastExportPreset} saveCopyDefault={state.lastExportSaveCopy===true} remember={preset=>queueLatest('exportPrefs','export.configure',{...preset})} busy={busy} submit={(preset,selection,saveCopy)=>command('export.start',{...exportSource,range:selection?exportSource.range:undefined,preset,saveCopy}).then(data=>{const result=data as {jobId?:string}|null;if(result?.jobId){trackExport(result.jobId);setModal(null)}}).catch(()=>{})}/>:<div className="settings-content" role="status">{exportInfoError||'正在读取文件信息…'}{exportInfoError&&<button onClick={()=>setExportSource({...exportSource})}>重试</button>}</div>:null}
+
+        :modal==='capture'&&state.capturePreview?<CaptureAnalysisPanel key={state.captureOpenedId} archiveId={state.captureOpenedId!} preview={state.capturePreview} request={command}/>
+        :modal==='settings'?<DisplaySettingsForm
+          initialSection={initialSettingsSection} targets={targets}
+          recording={<fieldset className="recording-settings-group" disabled={busy||isRecording}>
+            <RecordSettingsForm embedded value={draft} change={setDraft} busy={busy||isRecording}
+              directoryBusy={Boolean(state.exportJobs?.some(j=>!['ready','failed','cancelled'].includes(j.phase)))}
+              sourceRate={format?.sampleRate} sourceChannels={format?.channelCount}
+              capacity={state.recordingCapacity?.directory===state.recordDirectory?state.recordingCapacity:undefined}
+              directory={state.recordDirectory} chooseDirectory={()=>run('record.chooseDirectory')} apply={()=>{}}/>
+          </fieldset>}
+          support={state.support} confirmExit={state.confirmExitWhileRecording!==false} theme={state.instrumentTheme||defaultThemeId}
+          liveCacheSeconds={state.liveCacheSeconds??defaultLiveCacheSeconds} activeLiveCacheSeconds={state.active?state.activeLiveCacheSeconds:undefined}
+          markerShortcuts={state.markerShortcuts} markerShortcutConflict={state.markerShortcutConflict}
+          request={command} value={{...displaySettings,waveGain:gain}} busy={busy} apply={applySettings}/>
+        :modal==='export'&&exportSource?exportDescription?<ExportDialog
+          source={exportSource} description={exportDescription} saved={state.lastExportPreset} saveCopyDefault={state.lastExportSaveCopy===true}
+          remember={preset=>queueLatest('exportPrefs','export.configure',{...preset})} busy={busy}
+          submit={(preset,selection,saveCopy)=>command('export.start',{...exportSource,range:selection?exportSource.range:undefined,preset,saveCopy}).then(data=>{const result=data as {jobId?:string}|null;if(result?.jobId){trackExport(result.jobId);setModal(null)}}).catch(()=>{})}/>:<div className="settings-content" role="status">{exportInfoError||'正在读取文件信息…'}{exportInfoError&&<button onClick={()=>setExportSource({...exportSource})}>重试</button>}</div>:null}
 
       </section>
     </div>}

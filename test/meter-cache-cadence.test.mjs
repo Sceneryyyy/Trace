@@ -84,3 +84,21 @@ test('native and TypeScript measurement identities agree on v5',async()=>{
  assert.equal(header.match(/kMeasurementConfigId="([^"]+)"/)[1],measurementConfigId)
  assert.match(measurementConfigId,/^trace-meter-v5-.*msi100hz/)
 })
+
+test('selection report includes adjacent points only at start and excludes loops ending there',async()=>{
+ const start=100,end=start+Number(f.manifest.frames)
+ const range={startFrame:String(start),endFrame:String(end)}
+ const marker=(label,a,b=null)=>({id:crypto.randomUUID(),label,startFrame:String(a),endFrame:b===null?null:String(b),comment:'test',createdAt:new Date().toISOString()})
+ const directory=join(root,'selected-cache')
+ const {cp}=await import('node:fs/promises')
+ await cp(f.directory,directory,{recursive:true})
+ await writeFile(join(directory,'manifest.json'),JSON.stringify({...f.manifest,sourceRange:range}))
+ const report=await buildReport({version:1,source:{label:'selection',takeId:'cadence',role:'source',format:'test-only',sourceFrames:String(end+10),scope:{kind:'selection',...range},physicalRange:range,integrity:{state:'complete',notes:[]}},
+  markers:[marker('adjacent',0,start),marker('included',start),marker('overlap',0,start+1),marker('outside',end)],
+  cacheDirectory:directory,cacheKey:f.manifest.cacheKey,sourceFiles:[f.sourceFile],outputDirectory:join(root,'selected-report'),targets:defaultTargetSettings})
+ assert.deepEqual(report.markers.map(m=>m.label),['included','overlap'])
+ for(const name of ['report.html','summary.csv']){
+  const text=await readFile(join(root,'selected-report',name),'utf8')
+  assert.doesNotMatch(text,/adjacent/);assert.match(text,/included/)
+ }
+})

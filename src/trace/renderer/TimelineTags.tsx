@@ -3,6 +3,7 @@ import type {ReviewMarker} from '../markerStore'
 import type {Command,PlaybackView,TraceState} from '../shared'
 import {userError} from '../userErrors'
 import {defaultMarkerShortcuts,markerTimeLabel as stamp,type MarkerShortcuts,type MarkerShortcutResult} from '../markerShortcuts'
+import {selectionTimeLabel} from './time'
 import {getSnapshot} from './snapshotStore'
 import {OverviewRuler,OverviewWindow} from './TimelineOverview'
 import {ActionMenuPopup} from './ActionMenu'
@@ -230,10 +231,10 @@ export function TimelineTags({file,recording,busy,blocked,request,manage,onNavig
    {hasTrack&&<div className="timeline-selection-tools" role="group" aria-label="选区与循环">
     <button type="button" aria-pressed={!selectionMode} disabled={timelineDisabled} title="拖动图表定位游标" onClick={()=>setSelectionMode(false)}>定位</button>
     <button type="button" aria-pressed={selectionMode} disabled={timelineDisabled} title={file.temporary?'拖动图表建立选区，也可用 Shift＋拖动':'拖动波形并松开，试听选区一次'} onClick={()=>setSelectionMode(true)}>选区</button>
-    <span className="timeline-selection-range" aria-label="选区范围">{file.selection?`${rulerLabel(Number(file.selection.startFrame)/file.sampleRate+offset)} – ${rulerLabel(Number(file.selection.endFrame)/file.sampleRate+offset)}`:'无选区'}</span>
+    <span className="timeline-selection-range" aria-label="选区范围">{file.selection?selectionTimeLabel(file.selection,file.sampleRate,offset):'无选区'}</span>
     {!file.temporary&&<>
      <button type="button" disabled={timelineDisabled||recording||!file.selection||Boolean(file.selectionPreview)} onClick={()=>run('playback.setSelectionReference',{playbackId:file.id})}>设为参照</button>
-     {file.selectionReference&&<button type="button" aria-keyshortcuts="]" disabled={timelineDisabled||recording||!file.selection} title={`参照 ${rulerLabel(Number(file.selectionReference.startFrame)/file.sampleRate)} – ${rulerLabel(Number(file.selectionReference.endFrame)/file.sampleRate)}`} onClick={()=>run('playback.switchSelectionPreview',{playbackId:file.id})}>切换回听 <kbd>]</kbd></button>}
+     {file.selectionReference&&<button type="button" aria-keyshortcuts="]" disabled={timelineDisabled||recording||!file.selection} title={'参照 '+selectionTimeLabel(file.selectionReference,file.sampleRate)} onClick={()=>run('playback.switchSelectionPreview',{playbackId:file.id})}>切换回听 <kbd>]</kbd></button>}
      {file.selectionPreview&&<span className="timeline-selection-range" role="status">{file.selectionPreview==='reference'?'正在回听参照':'正在回听选区'}</span>}
     </>}
     <button type="button" className="loop-button" aria-pressed={file.loop} disabled={timelineDisabled||!file.selection} onClick={()=>file.selection&&run('playback.selection',{playbackId:file.id,...file.selection,loop:!file.loop})}>循环</button>

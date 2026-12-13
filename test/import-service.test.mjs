@@ -72,3 +72,20 @@ test('a delayed refresh cannot restore ready status after cache cleanup or refer
  const t=await setup(),id=await t.svc.add(t.files[0]);await wait(()=>t.svc.views()[0].status==='ready');const fingerprint=t.ops.fingerprint;let begun,finish;const started=new Promise(r=>begun=r)
  t.ops.fingerprint=async file=>{begun();await new Promise(r=>finish=r);return fingerprint(file)};await fs.utimes(t.files[0],new Date(),new Date(Date.now()+5000));const refreshing=t.svc.refresh();await started;await t.svc.clearCache(id);finish();await refreshing;assert.equal(t.svc.views()[0].status,'unprepared');assert.equal(t.svc.session(id).document.cache,undefined);assert.equal(await fs.readFile(t.files[0],'utf8'),'TEST_ONLY 0');await t.svc.shutdown()
 })
+
+test('automatic polling backs off on unchanged mismatches while manual refresh and restoration still work',async()=>{
+ const t=await setup(),file=t.files[0]
+ await t.svc.add(file);await wait(()=>t.svc.views()[0].phase==='ready')
+ const original=t.ops.fingerprint
+ let calls=0
+ t.ops.fingerprint=(...args)=>{calls++;return original(...args)}
+ await fs.writeFile(file,'changed content')
+ for(let i=0;i<4;i++)await t.svc.refresh()
+ assert.equal(t.svc.views()[0].status,'changed');assert.equal(calls,1)
+ await t.svc.refresh(true);assert.equal(calls,2)
+ t.svc.setRecordingBusy(true);await t.svc.refresh(true);assert.equal(calls,2)
+ t.svc.setRecordingBusy(false)
+ await fs.writeFile(file,'TEST_ONLY 0');await t.svc.refresh()
+ assert.equal(t.svc.views()[0].status,'ready')
+ await t.svc.shutdown()
+})

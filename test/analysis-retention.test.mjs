@@ -25,3 +25,12 @@ test('active file analysis survives bounded job-history eviction until released'
 test('releasing a selection cancels only after every playback/reference consumer is gone',async()=>{
  let signal;const run=async(_path,_sources,_cache,options)=>{signal=options.signal;await new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('cancelled')),{once:true}))};const service=new AnalysisService('test-only',()=>{},run),id=service.start({takeId:'take',role:'source',label:'range',sources:['unused'],cacheRoot:'unused',sampleRate:48000,channelCount:1,frames:'10'});service.retain(id);service.retain(id);while(!signal)await next();service.release(id,true);assert.equal(signal.aborted,false);service.release(id,true);assert.equal(signal.aborted,true);await service.shutdown()
 })
+
+test('selection denied a lease does not enqueue an orphan analysis',async()=>{
+ const service=new AnalysisService('test-only',()=>{},async()=>({manifest:{frames:'1',sampleRate:48000,channelCount:1}}))
+ const source={role:'source',sources:['unused'],sampleRate:48000,channelCount:1,frames:'1'}
+ for(let i=0;i<8;i++){service.retain(service.start({...source,takeId:String(i)}));await next()}
+ assert.throws(()=>service.start({...source,takeId:'new'},true),/ANALYSIS_REFERENCE_LIMIT/)
+ assert.equal(service.snapshots().length,8)
+ await service.shutdown()
+})

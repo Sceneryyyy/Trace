@@ -25,7 +25,7 @@ export function CaptureExportControl({file,recording,progress,request}:{file?:Pl
   finally{setWorking(false)}
  }
  return <form className="capture-export" onSubmit={event=>void submit(event)}>
-  <div><strong>录音会话</strong><small>{mode==='audio'?'接收方可回听、定位并重新分析。':'包含数值声谱和测量数据，可在没有音频时查阅。'} 单个会话最多 2 GiB。</small></div>
+  <div><strong>录音会话</strong><small>{mode==='audio'?'分享整段音频，可回听和重新分析。':'包含数值声谱和测量数据，可在没有音频时查阅。'} 包含复核标记和备注。单个会话最多 2 GiB。</small></div>
   <label>内容<select value={mode} disabled={working} onChange={event=>setMode(event.target.value as CaptureMode)}>
    <option value="audio">完整会话 · 含音频</option><option value="analysis">仅分析数据</option>
   </select></label>
