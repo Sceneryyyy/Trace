@@ -1,3 +1,4 @@
+import {LibraryDivider} from "./LibraryDivider"
 import {factoryLayouts,loadWorkspacePreset} from '../workspace'
 import {setLightMode,lightMode} from './themeRuntime'
 import {AnalysisFeedback} from './WorkbenchFeedback'
@@ -494,6 +495,7 @@ export default function App(): React.JSX.Element {
       if(e.key==='Escape'){e.preventDefault();e.stopPropagation();setLibraryOpen(false);return}
       if(e.key==='Tab'&&libraryNarrow){const nodes=Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),summary,[tabindex="0"]')).filter(node=>node.tabIndex>=0&&node.checkVisibility());const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}}
     }}>
+      {!libraryNarrow&&<LibraryDivider/>}
       <header><h2>音频文件</h2><small>选中后查看 · 双击回听</small><button aria-label="关闭音频文件" onClick={()=>setLibraryOpen(false)}>×</button></header>
       <div className="capture-library-actions">
        <button disabled={busy||isRecording||Boolean(state.captureProgress)} onClick={()=>run('capture.open')}>打开 Trace 会话</button>

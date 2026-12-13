@@ -9,7 +9,7 @@ import {SelectionStats} from './FileControls'
 import {useRendererTheme} from './themeRuntime'
 export type TimelineLayer={draw:(ctx:CanvasRenderingContext2D,g:{left:number;right:number;top:number;bottom:number;x:(frame:string)=>number})=>void;hover?:(frame:string,vertical:number)=>void;wheel?:(vertical:number,delta:number)=>void}
 export type TimelineProps={
- layer?:TimelineLayer;
+ waitingForFile?:boolean;layer?:TimelineLayer;
  kind?:'both'|'waveform'|'history'|'spectrogram'|'ruler';traces?:('m'|'s'|'i')[];
  feedback?:React.ReactNode;selectionMode?:boolean;controls?:React.ReactNode;snapshot:MeterSnapshot|null;seconds:number;gain:number;target?:DisplaySettings;targets?:TargetSettings
  onSeek?:(position:string,resume:boolean,source:MeterSnapshot|null)=>void
@@ -26,7 +26,7 @@ export function useTimelinePreviewRange(sourceId?:string):{startFrame:string;end
  return {startFrame:(p.mode==='start'?p.position:p.mode==='end'?p.fixed:p.position<p.anchor?p.position:p.anchor).toString(),endFrame:(p.mode==='end'?p.position:p.mode==='start'?p.fixed:p.position>p.anchor?p.position:p.anchor).toString()}
 }
 export function TimelinePreviewProvider({children}:{children:React.ReactNode}){const [preview,setPreview]=useState<Drag|null>(null);return <TimelinePreview.Provider value={{preview,setPreview}}>{children}</TimelinePreview.Provider>}
-export function Timeline({layer,kind='both',traces=['m','s','i'],feedback,selectionMode=false,controls,snapshot,seconds,gain,target,targets,onSeek,onSelection,onWindow,onGain,onSeconds}:TimelineProps):React.JSX.Element{
+export function Timeline({waitingForFile=false,layer,kind='both',traces=['m','s','i'],feedback,selectionMode=false,controls,snapshot,seconds,gain,target,targets,onSeek,onSelection,onWindow,onGain,onSeconds}:TimelineProps):React.JSX.Element{
  const wave=useRef<HTMLCanvasElement>(null),loud=useRef<HTMLCanvasElement>(null),box=useRef<HTMLDivElement>(null)
  const shared=useContext(TimelinePreview),[ownPreview,ownSetPreview]=useState<Drag|null>(null)
  const drag=useRef<Drag|null>(null),preview=shared?.preview??ownPreview,setPreview=shared?.setPreview??ownSetPreview
@@ -70,14 +70,23 @@ export function Timeline({layer,kind='both',traces=['m','s','i'],feedback,select
      const center=top+(bottom-top)*(c+.5)/channels,scale=(bottom-top)/channels*.42
      ctx.strokeStyle=t['timeline-center'];ctx.beginPath();ctx.moveTo(left,center);ctx.lineTo(right,center);ctx.stroke()
      ctx.fillText(channels===1?'M':c===0?'L':'R',9,center+4)
-     ctx.save();ctx.beginPath();ctx.rect(left,top+(bottom-top)*c/channels,right-left,(bottom-top)/channels);ctx.clip()
-     ctx.lineWidth=1.2
+     const lane=(bottom-top)/channels,gap=channels>1?Math.min(2,lane*.05):0
+     ctx.save();ctx.beginPath();ctx.rect(left,center-lane/2+gap,right-left,lane-2*gap);ctx.clip()
+     // Batch contiguous columns by colour. Keep interruption markers separate.
+     ctx.lineWidth=1.25
+     let stroke=''
+     ctx.beginPath()
      for(const point of snapshot?.waveform||[]){
       const px=x(point.frame);if(px<left||px>right)continue
-      ctx.strokeStyle=point.flags&4?t['attention']:c===0?t['signal']:t['signal-alt']
+      const color=point.flags&4?t['attention']:c===0?t['signal']:t['signal-alt']
+      if(color!==stroke){
+       if(stroke){ctx.stroke();ctx.beginPath()}
+       ctx.strokeStyle=stroke=color
+      }
       const a=center-(point.max[c]??0)*scale*gain,b=center-(point.min[c]??0)*scale*gain
-      ctx.beginPath();ctx.moveTo(px,a);ctx.lineTo(px,Math.max(a+.75,b));ctx.stroke()
-     }ctx.restore()
+      ctx.moveTo(px,a);ctx.lineTo(px,Math.max(a+.75,b))
+     }
+     ctx.stroke();ctx.restore()
     }
    }else{
     const y=(v:number)=>bottom-(Math.max(-60,Math.min(0,v))+60)/60*(bottom-top)
@@ -86,7 +95,7 @@ export function Timeline({layer,kind='both',traces=['m','s','i'],feedback,select
     if(goal){const high=y(goal.target+goal.tolerance),low=y(goal.target-goal.tolerance);ctx.fillStyle=t['target-fill'];ctx.fillRect(left,high,right-left,Math.max(1,low-high));const py=y(goal.target);ctx.strokeStyle=t['target'];ctx.setLineDash([7,5]);ctx.beginPath();ctx.moveTo(left,py);ctx.lineTo(right,py);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=t['target'];ctx.textAlign='right';ctx.fillText('I '+goal.target.toFixed(1)+' LUFS ±'+goal.tolerance+' LU',right-3,Math.max(top+9,py-5));ctx.textAlign='left'}
     for(const [key,color,dash] of [['m',t['series-m'],[]],['s',t['series-s'],[5,3]],['i',t['series-i'],[2,3]]] as const){
      if(!traces.includes(key))continue
-     ctx.strokeStyle=color;ctx.lineWidth=1.5;ctx.setLineDash([...dash]);ctx.beginPath();let connected=false
+     ctx.strokeStyle=color;ctx.lineWidth=key==="m"?1.65:1.8;ctx.lineJoin="round";ctx.setLineDash([...dash]);ctx.beginPath();let connected=false
      for(const point of snapshot?.loudnessHistory||[]){
       const metric=point[key],px=x(point.frame)
       if(metric.status!=='ready'||metric.value===null||px<left||px>right||point.flags&4){connected=false;if(px<left||px>right||metric.status!=='ready'||metric.value===null)continue}
@@ -118,7 +127,7 @@ export function Timeline({layer,kind='both',traces=['m','s','i'],feedback,select
    // Cursor: 2 px line plus a 6 px head triangle so it differs in shape from labels and curves (docs/71 §3.3 rule 5).
    ctx.setLineDash([]);ctx.strokeStyle=t['cursor'];ctx.lineWidth=2
    const head=ranged?x(cursor):right
-   if(head>=left&&head<=right){ctx.beginPath();ctx.moveTo(head,top);ctx.lineTo(head,bottom);ctx.stroke();ctx.fillStyle=t['cursor'];ctx.beginPath();ctx.moveTo(head-4,top-6);ctx.lineTo(head+4,top-6);ctx.lineTo(head,top);ctx.closePath();ctx.fill()}
+   if(snapshot&&head>=left&&head<=right){ctx.beginPath();ctx.moveTo(head,top);ctx.lineTo(head,bottom);ctx.stroke();ctx.fillStyle=t['cursor'];ctx.beginPath();ctx.moveTo(head-4,top-6);ctx.lineTo(head+4,top-6);ctx.lineTo(head,top);ctx.closePath();ctx.fill()}
    ctx.lineWidth=1
   }
   function draw(){if(wave.current)paint(wave.current,kind==='spectrogram'?'spectral':'wave');if(loud.current)paint(loud.current,'loud')}
@@ -214,6 +223,7 @@ export function Timeline({layer,kind='both',traces=['m','s','i'],feedback,select
  }
  const handlers={onPointerDown:down,onPointerMove:move,onPointerUp:up,onPointerCancel:()=>{const current=drag.current;cancelQueuedPreview();drag.current=null;setPreview(null);if(current?.mode==='seek')onSeek?.(current.position.toString(),false,current.source)}}
  const ruler=Array.from({length:7},(_,i)=>{
+  if(waitingForFile&&!snapshot)return "—"
   if(interactive)return (Number(start+(end-start)*BigInt(i)/6n)/(snapshot?.timelineRate||snapshot?.format.sampleRate||48000)+(snapshot?.fileView?.timeOffsetSeconds||0)).toFixed(2)+'s'
   if(snapshot?.sourceKind==='take')return (Math.max(1,Number(snapshot.positionFrame)/(snapshot.timelineRate||snapshot.format.sampleRate||48000))*i/6).toFixed(1)+'s'
   return i===6?'现在':'−'+zoomLabel(seconds*(6-i)/6)+'s'

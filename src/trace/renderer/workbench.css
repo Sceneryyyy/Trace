@@ -2,10 +2,10 @@
 .trace-main{flex-direction:row}
 .desk-stack{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
 .trace-app .workbench-nav{
- flex:0 0 clamp(185px,15vw,232px);padding:0 12px 16px;overflow:auto;
+ flex:0 0 clamp(180px,12vw,200px);padding:0 12px 16px;overflow:auto;
  background:var(--chrome-bg);gap:4px
 }
-.rail-head{display:flex;align-items:center;justify-content:space-between;padding:0 4px;min-height:74px}
+.rail-head{display:flex;align-items:center;justify-content:space-between;padding:0 4px;min-height:64px}
 .rail-head .brand small{display:none}
 .rail-head .brand .series-name{font-size:17px}
 .trace-app .rail-head .brand-mark{width:32px;height:32px;border-radius:10px}
@@ -30,7 +30,7 @@
 .trace-app .trace-main[data-collapsed=true] .workbench-nav{flex-basis:62px;padding-inline:9px}
 .trace-main[data-collapsed=true] .workbench-nav :is(span,h3,.brand){display:none}
 .trace-app .trace-main[data-collapsed=true] .workbench-nav button,.trace-main[data-collapsed=true] .rail-head{justify-content:center;padding:0}
-.trace-app .trace-main .topbar{height:60px;flex-basis:60px;padding:0 18px}
+.trace-app .trace-main .topbar{height:52px;flex-basis:52px;padding:0 18px}
 .trace-app .context-settings{gap:12px}
 .trace-app .context-settings .device-summary{height:40px;gap:2px;border-radius:11px;font-size:12px}
 .trace-app button,.trace-app select,.trace-app input:not([type=range]){border-radius:8px}
@@ -38,17 +38,17 @@
 .trace-app .workspace-toolbar .edit-layout{background:var(--text);color:var(--panel);padding-inline:14px}
 .trace-app .workspace-toolbar>select{display:none}
 .trace-app .workspace-popover,.trace-app .trace-modal,.action-menu{border-radius:14px}
-.trace-app .workbench-analysis{padding:0 16px;overflow:auto}
-.trace-app.library-layout .workbench-heading{padding-right:0;height:59px;flex-basis:59px;border:0;background:transparent}
+.trace-app .workbench-analysis{padding:0 12px;overflow:auto}
+.trace-app.library-layout .workbench-heading{padding-right:0;height:50px;flex-basis:50px;border:0;background:transparent}
 .trace-app.library-layout .workbench-heading .file-sourcebar{padding-left:0}
 .trace-app .file-title>b{font-size:17px}
-.trace-app .timeline-tags{border:1px solid var(--border);border-radius:14px;background:var(--panel);padding:8px 12px;margin:8px 0 0}
-.trace-app .workbench-instruments{min-height:360px}
-.trace-app .workspace.modular-workspace{flex-direction:column;padding:12px 0;gap:12px}
-.trace-app .instrument-panel{border-radius:14px}
-.trace-app .fixed-wave{flex:0 0 clamp(168px,26vh,360px);height:auto}
+.trace-app .timeline-tags{border:1px solid var(--border);border-radius:10px;background:var(--panel);padding:5px 10px;margin:2px 0 0;flex:none}
+.trace-app .workbench-instruments{min-height:260px}
+.trace-app .workspace.modular-workspace{flex-direction:column;padding:8px 0;gap:8px}
+.trace-app .instrument-panel{border-radius:10px}
+.trace-app .fixed-wave{flex:0 0 min(23vh,48%);min-height:132px;height:auto}
 .trace-app .fixed-wave + .instrument-workspace .surface-time-window{display:none}
-.trace-app .instrument-heading{background:var(--panel);height:38px;flex-basis:38px;border:0;padding:0 10px 0 14px}
+.trace-app .instrument-heading{background:var(--panel);height:34px;flex-basis:34px;border:0;padding:0 10px 0 14px}
 .trace-app .instrument-heading h2{font-size:13px}
 .trace-app .transport{padding:0 14px;gap:9px;background:var(--panel)}
 .trace-app .transport .transport-buttons{border-radius:30px;padding:3px;gap:3px;align-items:center}
@@ -57,13 +57,13 @@
 .trace-app .transport .file-end{order:2}
 .trace-app .library-panel>header h2{font-size:16px}
 .trace-app .library-search input{border-radius:20px;background:var(--chrome-bg);padding-inline:12px}
-.trace-app .library-row{border-radius:11px;margin:4px 8px;border-bottom:none;min-height:60px}
+.trace-app .library-row{border-radius:11px;margin:2px 6px;border-bottom:none;min-height:54px}
 .trace-app .library-row-text strong{font-size:13px}
 .trace-app .library-row>.library-play{background:var(--accent-bg);color:var(--accent);border-radius:10px}
 .trace-app .library-panel .library-categories{flex-wrap:wrap}
 .trace-app .library-categories button{border-radius:20px}
 @media(min-width:1260px){
- .trace-app .library-panel{width:clamp(320px,23vw,390px);flex-basis:clamp(320px,23vw,390px)}
+ .trace-app .library-panel{width:var(--library-width,320px);flex-basis:var(--library-width,320px)}
 }
 @media(max-width:1399px){
  .trace-app .workbench-nav{flex-basis:169px;padding-inline:8px}
@@ -96,8 +96,75 @@
 .live-overview time{font:11px "JetBrains Mono",monospace}
 .overview-track{position:relative;height:12px;background:var(--control-hover);border-radius:6px;flex:1}
 .overview-track i{position:absolute;inset-block:0;border-radius:6px;background:var(--accent-bg);border:1px solid var(--accent)}
-.trace-app .workbench-instruments{min-height:260px}
-.trace-app .fixed-wave{flex-basis:min(26vh,52%);min-height:132px}
-.trace-app .timeline-tags{flex:none}
 .trace-app .rail-presets button[aria-pressed=true]::after{content:"";margin-left:auto;width:6px;height:6px;border-radius:50%;background:currentColor}
 .trace-main[data-collapsed=true] .rail-presets button[aria-pressed=true]::after{display:none}
+
+@media(min-width:1260px){
+ .trace-app .library-panel{position:relative}
+ .library-divider{position:absolute;inset:0 auto 0 -5px;width:9px;z-index:2;cursor:col-resize;touch-action:none;user-select:none}
+ .library-divider::after{content:"";display:block;width:2px;margin:auto;height:100%;transition:background .12s}
+ .library-divider:is(:hover,:active,:focus-visible)::after{background:var(--accent)}
+}
+.trace-app .library-panel>header{min-height:52px;padding-block:7px}
+.trace-app .library-row[data-selected=true]{background:var(--accent-bg)}
+.trace-app .library-row[aria-current=true] .library-play{background:var(--accent);color:var(--panel)}
+.trace-app .library-row[aria-current=true] strong{color:var(--accent);font-weight:600}
+.trace-app .library-row .library-row-meta{font-variant-numeric:tabular-nums}
+.trace-app .library-row .library-row-meta time{font-size:10px}
+.trace-app .timeline-tag-actions{gap:4px}
+.trace-app .timeline-tags{gap:3px}
+.trace-app .fixed-wave .instrument-heading{position:absolute;inset:0 0 auto;height:36px;z-index:1;pointer-events:none;background:transparent}
+.trace-app .fixed-wave .instrument-heading button{pointer-events:auto}
+.trace-app .fixed-wave .timeline-controls{min-height:36px;padding:2px 48px 2px 94px}
+.trace-app .fixed-wave .timeline-zoom-controls output{font:11px "JetBrains Mono",monospace;color:var(--text)}
+.trace-app .fixed-wave .timeline-modes{gap:1px;background:var(--chrome-bg);border-radius:7px;padding:2px}
+.trace-app .fixed-wave .timeline-modes button{min-height:23px;border-color:transparent;background:transparent;border-radius:6px}
+.trace-app .fixed-wave .timeline-modes [aria-pressed=true]{background:var(--panel);border-color:var(--border);color:var(--accent)}
+@container(max-width:600px){
+ .trace-app .fixed-wave .timeline-controls{padding:36px 6px 0}
+}
+.trace-app .instrument-heading h2{font-weight:600}
+.trace-app .instrument-heading h2 small{color:var(--secondary);font-weight:400}
+.trace-app .meter-track,.trace-app .loudness-bar-track{border-radius:4px;overflow:hidden}
+.trace-app .meter-track::after,.trace-app .loudness-bar-track::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(to top,transparent 0 4px,var(--panel) 4px 5px);opacity:.27}
+.trace-app .level-panel .level-reading strong{font-variant-numeric:tabular-nums}
+.trace-app .loudness-values .metric-label{letter-spacing:.035em}
+.trace-app .loudness-values .metric-number{font-weight:500;font-variant-numeric:tabular-nums}
+.trace-app .loudness-values .instant-metrics section:nth-child(2) .metric-number.ready{color:var(--series-s)}
+.trace-app .loudness-values .integrated-card .metric-number.ready{color:var(--series-i)}
+@container (max-width:379px) or (max-height:329px){
+ .trace-app .instrument-content:not([data-loudness-mode=meters]) .integrated-card{padding:9px 12px;background:var(--chrome-bg);border-top:0}
+ .trace-app .instrument-content:not([data-loudness-mode=meters]) .metric-number.large{font-size:clamp(28px,15cqw,48px);margin:5px 0 0}
+ .trace-app .instrument-content:not([data-loudness-mode=meters]) .instant-metrics section{padding:7px 12px}
+ .trace-app .instrument-content:not([data-loudness-mode=meters]) .instant-metrics .metric-number{margin:4px 0 0;font-size:clamp(18px,9cqw,30px)}
+ .trace-app .instrument-content:not([data-loudness-mode=meters]) .summary-metric{padding:5px 12px}
+}
+@container (max-height:329px){
+ .trace-app .instrument-content:not([data-loudness-mode=meters]) .loudness-values{padding-bottom:2px}
+ .trace-app .instrument-content:not([data-loudness-mode=meters]) .summary-metric strong{font-size:16px}
+ .trace-app .instrument-content:not([data-loudness-mode=meters]) .metric-number.muted:has(.metric-state){font-size:20px;letter-spacing:0}
+ .trace-app .instrument-content:not([data-loudness-mode=meters]) .metric-state{display:inline-block;margin-left:4px}
+}
+@container (max-height:239px){
+ .trace-app .instrument-content:not([data-loudness-mode=meters]) :is(.integrated-card,.instant-metrics section,.summary-metric){padding:3px 8px}
+ .trace-app .instrument-content:not([data-loudness-mode=meters]) .metric-number.large{font-size:24px}
+}
+
+/* Auto mode uses the same −60…0 LUFS scale in a narrow, tall panel. */
+@container (min-height:360px) and (max-width:379px){
+ .instrument-content[data-loudness-mode=auto] .loudness-readings{--meter-color:var(--series-i)}
+ .instrument-content[data-loudness-mode=auto] .instant-metrics section:first-child{--meter-color:var(--series-m)}
+ .instrument-content[data-loudness-mode=auto] .instant-metrics section:last-child{--meter-color:var(--series-s)}
+ .instrument-content[data-loudness-mode=auto] .loudness-column{display:flex;width:100%;height:6px;min-height:0;padding:0;margin:9px 0;max-width:none}
+ .instrument-content[data-loudness-mode=auto] .loudness-bar-track{background:var(--control-hover);border:none}
+ .instrument-content[data-loudness-mode=auto] .loudness-bar-track i{background:var(--meter-color);transform:scaleX(var(--loudness-scale));transform-origin:left}
+ .instrument-content[data-loudness-mode=auto] .loudness-bar-track::after{background:repeating-linear-gradient(to right,transparent 0 calc(33.333% - 1px),var(--panel) calc(33.333% - 1px) 33.333%)}
+ .instrument-content[data-loudness-mode=auto] .loudness-bar-scale{display:none}
+ .trace-app .instrument-content[data-loudness-mode=auto] .integrated-card{padding:clamp(12px,5cqh,24px) 14px}
+ .trace-app .instrument-content[data-loudness-mode=auto] .instant-metrics section{padding-block:14px}
+ .trace-app .instrument-content[data-loudness-mode=auto] .summary-metric{padding-block:10px}
+}
+@container (max-height:239px){
+ .trace-app .level-panel .channel-readings{margin-top:3px;padding-block:3px}
+ .trace-app .level-panel .level-reading{padding-block:3px}
+}

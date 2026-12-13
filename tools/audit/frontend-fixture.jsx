@@ -31,7 +31,7 @@ window.__reference=()=>publish({reference:{version:1,a:peer('a'),b:peer('b'),act
 window.__layout=id=>publish({workspace:loadWorkspacePreset(state.workspace,id)})
 window.__count=n=>publish({recordings:recordings(n)})
 window.__fail=command=>{failNext=command};window.__holdChart=()=>{heldChart=true};window.__releaseChart=()=>releaseChart?.()
-window.trace={onState:fn=>{listeners.add(fn);return()=>listeners.delete(fn)},onSnapshot:()=>()=>{},onSpectrogram:()=>()=>{},onReference:()=>()=>{},importFiles:async()=>({accepted:[],errors:[]}),request:async req=>{
+window.trace={onState:fn=>{listeners.add(fn);return()=>listeners.delete(fn)},onSnapshot:fn=>{window.__frame=fn;return()=>{delete window.__frame}},onSpectrogram:()=>()=>{},onReference:()=>()=>{},importFiles:async()=>({accepted:[],errors:[]}),request:async req=>{
  const {command,payload={}}=req;calls.push({command,payload:structuredClone(payload)})
  if(failNext===command){failNext=null;return {requestId:req.requestId,ok:false,state:structuredClone(state),error:{code:'FILE_MISSING',message:'FILE_MISSING'}}}
  let data=null
@@ -75,3 +75,21 @@ window.trace={onState:fn=>{listeners.add(fn);return()=>listeners.delete(fn)},onS
  return {requestId:req.requestId,ok:true,state:structuredClone(state),data}
 }}
 applyTheme('trace-green');createRoot(document.getElementById('root')).render(<App/>);
+
+// Deterministic synthetic signal for evaluating meter and waveform presentation.
+window.__signal=()=>{
+ const envelope=t=>.15+.13*Math.sin(9*t)+.12*Math.sin(4*t)+.46*Math.pow(Math.sin(1.7*t),6)
+ const waveform=Array.from({length:1600},(_,i)=>{
+  const t=i/160
+  const max=[0,1].map(c=>Math.max(.012,envelope(t+.07*c))*.38*(.52+.46*Math.sin(i*i+2*c)**2))
+  return {frame:String(i*300),min:max.map(v=>-v*(.78+.18*Math.sin(i))),max,flags:0}
+ })
+ const loudnessHistory=Array.from({length:501},(_,i)=>({
+  frame:String(i*960),flags:0,m:metric(-26+17*envelope(i/50)+.8*Math.sin(i*.7),'LUFS'),
+  s:metric(-22+2.4*Math.sin(i/44),'LUFS'),i:metric(-23+.5*Math.sin(i/80),'LUFS')
+ }))
+ window.__frame({...summary,sourceKind:'live',sourceId:state.deviceId,format,stateRevision:state.revision,eventSequence:state.eventSequence+1,
+  positionFrame:'480000',active:true,continuity:'complete',diagnostics:{replayStartFrame:'0',replayEndFrame:'480000',replayFrames:480000},
+  channels:[0,1].map(c=>({samplePeak:metric(-5.4-c,'dBFS'),rms:metric(-18.4-c,'dBFS'),truePeak:metric(-4.1-c,'dBTP')})),
+  momentary:loudnessHistory.at(-1).m,shortTerm:loudnessHistory.at(-1).s,waveform,loudnessHistory})
+}

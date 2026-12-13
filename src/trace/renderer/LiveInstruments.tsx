@@ -43,7 +43,7 @@ function OverFlag({over}:{over:boolean}):React.JSX.Element|null{
 
 function LoudnessBar({metric,label,availability}:{metric?:Metric;label:string;availability:ReadoutAvailability}):React.JSX.Element{
  const reading=metricReadout(metric,availability),scale=reading.ready?Math.max(0,Math.min(1,((metric!.value??-60)+60)/60)):0
- return <div className="loudness-column"><div className="loudness-bar-track" role="meter" aria-label={label+' 响度柱表'} aria-valuemin={-60} aria-valuemax={0} aria-valuenow={reading.ready?Math.max(-60,Math.min(0,metric!.value??-60)):undefined} aria-valuetext={reading.note||reading.value+' LUFS'}><i style={{transform:'scaleY('+scale+')'}}/></div><div className="loudness-bar-scale"><span>0</span><span>−20</span><span>−40</span><span>−60</span></div></div>
+ return <div className="loudness-column"><div className="loudness-bar-track" role="meter" aria-label={label+' 响度柱表'} aria-valuemin={-60} aria-valuemax={0} aria-valuenow={reading.ready?Math.max(-60,Math.min(0,metric!.value??-60)):undefined} aria-valuetext={reading.note||reading.value+' LUFS'}><i style={{'--loudness-scale':scale} as React.CSSProperties}/></div><div className="loudness-bar-scale"><span>0</span><span>−20</span><span>−40</span><span>−60</span></div></div>
 }
 function LevelPanel({snapshot,availability,channelCount,readout='both'}:{snapshot:MeterSnapshot|null;availability:ReadoutAvailability;channelCount?:number;readout?:'both'|'peak'|'rms'}):React.JSX.Element{
  const channels=snapshot?.channels.length||channelCount||2
@@ -121,7 +121,7 @@ export const TimelineInstrument=memo(function TimelineInstrument(props:TimelineI
    <label className="zoom-control" title="波形区域滚轮">波形<input aria-label="波形显示倍率" type="range" min="1" max="4" step=".01" value={gain} onChange={e=>changeDisplay('gain',Number(e.target.value))}/><output>×{zoomLabel(gain,2)}</output></label>
   </div></div>:undefined
  const timelineProps={
-  kind,traces,selectionMode,controls,snapshot:displaySnapshot,seconds,gain,target,targets,
+  kind,traces,selectionMode,controls,waitingForFile:Boolean(file),snapshot:displaySnapshot,seconds,gain,target,targets,
   onSeek:(position:string,_resume:boolean,source:MeterSnapshot|null)=>inspectAt(source,position),
   onSelection:(startFrame:string,endFrame:string,source:MeterSnapshot|null,preview:boolean)=>inspectAt(source,startFrame,endFrame,preview),
   onWindow:(startFrame:string,endFrame:string)=>{if(file)changeWindow({playbackId:file.id,startFrame,endFrame,pixelWidth:900});else if(isRecording)setTimeSpan(Math.max(5,Math.min(60,Number(BigInt(endFrame)-BigInt(startFrame))/1e9)))},
