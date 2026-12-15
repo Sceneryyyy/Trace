@@ -45,6 +45,14 @@ function Icon({ name }: { name: 'stop' | 'play' | 'reset' }): React.JSX.Element 
         <><path d="M5 9A8 8 0 1 1 4 14M5 9V3M5 9H11" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></>}
   </svg>
 }
+function keepTabInScope(event:React.KeyboardEvent<HTMLElement>) {
+  if(event.defaultPrevented||event.key!=='Tab')return
+  const controls=Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button,input,select,textarea,summary,a[href],[tabindex]'))
+    .filter(node=>node.tabIndex>=0&&!node.matches(':disabled')&&!node.closest('[inert]')&&node.checkVisibility({visibilityProperty:true}))
+  const first=controls[0],last=controls.at(-1)
+  if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus()}
+  else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus()}
+}
 export default function App(): React.JSX.Element {
   const [state, setState] = useState<TraceState>(initial)
   const current = useRef(initial)
@@ -99,7 +107,16 @@ export default function App(): React.JSX.Element {
   const gain=displayDraft.gain??state.displaySettings?.waveGain??4,seconds=displayDraft.seconds??state.windowSeconds
   const [selectionMode,setSelectionMode]=useState(false)
   const refreshingLibrary=useRef(false)
-  const [modal,setModal]=useState<'device'|'settings'|'export'|'capture'|null>(null)
+  type Dialog='device'|'settings'|'export'|'capture'
+  const [modal,updateModal]=useState<Dialog|null>(null)
+  const modalTrigger=useRef<HTMLElement|null>(null)
+  const modalWasOpen=useRef(false)
+  const setModal=useCallback((next:Dialog|null)=>{
+    const target=document.activeElement
+    if(next&&target instanceof HTMLElement&&target!==document.body&&!target.closest('.trace-modal'))modalTrigger.current=target
+    updateModal(next)
+  },[])
+  const reportTrigger=useRef<HTMLElement|null>(null)
   const [reportOpen,setReportOpen]=useState(false),[reportVisited,setReportVisited]=useState(false)
   const [reportSection,setReportSection]=useState<ReportSection>('report')
   const [initialSettingsSection,setInitialSettingsSection]=useState<SettingsSection>('display')
@@ -108,6 +125,7 @@ export default function App(): React.JSX.Element {
   useEffect(()=>{if(modal!=='settings'&&state.instrumentTheme)applyTheme(state.instrumentTheme)},[state.instrumentTheme,modal])
   useEffect(()=>{if(drawer&&!modal&&!libraryPanel.current?.contains(document.activeElement))libraryPanel.current?.querySelector<HTMLInputElement>('input')?.focus()},[libraryOpen,drawer,modal])
   const openReports=(section?:ReportSection)=>{
+    if(!reportOpen&&document.activeElement instanceof HTMLElement)reportTrigger.current=document.activeElement
     if(section)setReportSection(section)
     if(drawer)setLibraryOpen(false)
     setReportVisited(true);setReportOpen(true)
@@ -117,7 +135,11 @@ export default function App(): React.JSX.Element {
     setReportOpen(false)
     requestAnimationFrame(()=>{
       const source=current.current.playback
-      document.getElementById(browsingFiles||source&&!source.temporary?'workbench-file':'workbench-live')?.focus({preventScroll:true})
+      const opener=reportTrigger.current
+      reportTrigger.current=null
+      const fallback=focusMode?document.querySelector<HTMLElement>('.focus-toggle'):document.getElementById(browsingFiles||source&&!source.temporary?'workbench-file':'workbench-live')
+      const target=opener?.isConnected&&opener!==document.body&&opener.checkVisibility()&&!opener.closest('[inert]')?opener:fallback
+      target?.focus({preventScroll:true})
     })
   }
   const [exportSource,setExportSource]=useState<ExportSource|null>(null)
@@ -187,9 +209,18 @@ export default function App(): React.JSX.Element {
     document.addEventListener('visibilitychange',visible)
     return () => {document.removeEventListener('visibilitychange',visible); unstate(); unsnapshot(); latest.current.clear(); presentation.cancel() }
   }, [accept,command,presentation])
-  useEffect(()=>{
-    if(!modal)return
-    const trigger=document.activeElement as HTMLElement|null
+  useLayoutEffect(()=>{
+    if(!modal){
+      if(!modalWasOpen.current)return
+      modalWasOpen.current=false
+      const opener=modalTrigger.current
+      modalTrigger.current=null
+      const fallback=document.querySelector<HTMLElement>(drawer?'.library-search input':'.header-settings')
+      const target=opener?.isConnected&&opener.checkVisibility()&&!opener.closest('[inert]')?opener:fallback
+      target?.focus({preventScroll:true})
+      return
+    }
+    modalWasOpen.current=true
     const id=setTimeout(()=>{
       const dialog=document.querySelector('.trace-modal')
       const scope=modal==='settings'?dialog?.querySelector('[role="tabpanel"]:not([hidden])'):dialog
@@ -198,8 +229,8 @@ export default function App(): React.JSX.Element {
       const target=selectedTheme||control||dialog?.querySelector<HTMLElement>('button:not(:disabled)')
       target?.focus()
     },0)
-    return()=>{clearTimeout(id);if(trigger?.isConnected)trigger.focus()}
-  },[modal,initialSettingsSection])
+    return()=>clearTimeout(id)
+  },[modal,initialSettingsSection,drawer])
   const queueLatest=useCallback((key:string,name:Command,payload:Record<string,unknown>):void=>{
     latest.current.set(key,{name,payload})
     if(draining.current.has(key))return
@@ -398,7 +429,7 @@ export default function App(): React.JSX.Element {
       </div>
   )
   return <main className="trace-app library-layout" onDragOver={e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();e.dataTransfer.dropEffect='copy'}}} onDrop={e=>{if(!e.dataTransfer.files.length)return;e.preventDefault();const files=Array.from(e.dataTransfer.files);void window.trace.importFiles(files).then(result=>{setMessage(result.errors.map(e=>e.name+'：'+userError(e.message)).join('；'));if(result.accepted.length||result.errors.length)showLibrary()}).catch(error=>setMessage(userError(error)))}}>
-    <div className="trace-main" data-collapsed={collapsed} inert={drawer&&!modal?true:undefined}>
+    <div className="trace-main" data-collapsed={collapsed} inert={drawer||modal?true:undefined}>
      <nav hidden={focusMode} className="workbench-nav" aria-label="工作台内容">
       <div className="rail-head"><BrandLockup/><button className="rail-toggle" aria-label={collapsed?'展开导航':'收起导航'} aria-expanded={!collapsed} onClick={()=>setCollapsed(v=>!v)}>
        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
@@ -484,10 +515,11 @@ export default function App(): React.JSX.Element {
       <ReportPanel section={reportSection} setSection={setReportSection} active={reportOpen} file={fileLanding?null:file} targets={targets} jobs={state.reportJobs||[]} recording={isRecording} progress={state.captureProgress} request={reportRequest} onNavigate={closeReports}/>
      </section>}
     </div>
-    {state.preferencesError&&<div className="error-banner" role="status"><strong>设置未保存</strong><span>设置文件暂时被占用或无法写入；已保留上次保存的配置。</span><button onClick={()=>void command('preferences.retry').catch(()=>{})}>重试保存</button></div>}
+    <div className="workbench-alerts">{state.preferencesError&&<div className="error-banner" role="status"><strong>设置未保存</strong><span>设置文件暂时被占用或无法写入；已保留上次保存的配置。</span><button onClick={()=>void command('preferences.retry').catch(()=>{})}>重试保存</button></div>}
     {captureError&&<div className="error-banner" role="alert" data-feedback-kind="capture"><strong>采集来源需要处理</strong><span>{snapshotFailure?'录音数据更新失败，已停止本次录音并保留已写入的文件。请重新连接后重试。':'声音来源暂不可用，请重试或选择其他设备。'}</span><button onClick={()=>setModal('device')}>采集设备</button>{snapshotFailure&&<button onClick={()=>showLibrary(true)}>查看录音</button>}{state.deviceId&&!isRecording&&!file?.outputReady&&<button disabled={busy} onClick={()=>run('live.start',{deviceId:state.deviceId})}>重新连接</button>}</div>}
     {!fileLanding&&fileError&&!fileError.startsWith('FILE_SNAPSHOT_FAILED:')&&<div className="error-banner" role="alert" data-feedback-kind="file" data-feedback-source={file?.id}><strong>{history?'实时缓存需要处理':'当前文件需要处理'}</strong><span>{userError(fileError)}；历史数据仍可查看。</span>{!history&&<button onClick={()=>showLibrary()}>查看文件</button>}<button disabled={busy||isRecording} onClick={()=>file&&run('playback.play',{playbackId:file.id})}>重试回听</button></div>}
     {operationError&&<div className="error-banner" role="alert" data-feedback-kind="operation"><strong>操作未完成</strong><span>{operationError}</span><button disabled={busy} onClick={()=>command('app.copyDiagnostics').then(()=>setCopied(true)).catch(()=>{})}>{copied?'已复制诊断':'复制诊断'}</button><button onClick={()=>setMessage('')}>关闭提示</button></div>}
+    </div>
     {!fileLanding&&<ContinuityBar inputs={viewInputs}/>}
 
     <footer className="transport">
@@ -528,7 +560,7 @@ export default function App(): React.JSX.Element {
       if(e.defaultPrevented)return
       if(e.ctrlKey&&!e.altKey&&!e.metaKey&&e.key.toLowerCase()==='f'){e.preventDefault();e.stopPropagation();e.currentTarget.querySelector<HTMLInputElement>('input[aria-label="搜索音频文件"]')?.focus();return}
       if(e.key==='Escape'){e.preventDefault();e.stopPropagation();setLibraryOpen(false);return}
-      if(e.key==='Tab'&&drawer){const nodes=Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),summary,[tabindex="0"]')).filter(node=>node.tabIndex>=0&&node.checkVisibility());const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}}
+      if(drawer)keepTabInScope(e)
     }}>
       {!drawer&&!narrow&&<LibraryDivider/>}
       <header><h2>音频文件</h2><small>选中后查看 · 双击回听</small>
@@ -541,8 +573,8 @@ export default function App(): React.JSX.Element {
     </aside>
     {modal && <div className="modal-backdrop" onMouseDown={e => { if(e.target===e.currentTarget&&!busy)setModal(null) }}>
       <section className={'trace-modal '+(modal==='capture'?'report-modal':'')} role="dialog" aria-modal="true" aria-labelledby="modal-title" onKeyDown={e => {
-        if(e.key==='Escape'&&!busy)setModal(null)
-        if(e.key==='Tab'){const nodes=Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),summary,[tabindex="0"]')).filter(node=>node.tabIndex>=0&&node.checkVisibility());const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}}
+        if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!busy)setModal(null);return}
+        keepTabInScope(e)
       }}>
         <header><h2 id="modal-title">{modal==='device'?'采集设备':modal==='settings'?'设置与帮助':modal==='export'?'导出音频':modal==='capture'?'Trace 会话':'音频文件'}</h2><button aria-label="关闭对话框" onClick={()=>setModal(null)}>×</button></header>
         {modal==='settings'&&settingsError&&<p className="error-banner" role="alert">{settingsError}</p>}

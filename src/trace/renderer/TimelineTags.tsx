@@ -106,6 +106,7 @@ export function TimelineTags({file,recording,busy,blocked,request,manage,onNavig
  const [draft,setDraft]=useState<{marker:ReviewMarker;start:string;end:string}|null>(null)
  const [menu,setMenu]=useState<{markerId:string;anchor:HTMLButtonElement;point:{left:number;top:number}}|null>(null)
  const [trackWidth,setTrackWidth]=useState(0)
+ const [lanesExpanded,setLanesExpanded]=useState(false)
  const track=useRef<HTMLDivElement>(null)
  const editorTrigger=useRef<HTMLButtonElement>(null)
  const editorName=useRef<HTMLInputElement>(null)
@@ -226,7 +227,8 @@ export function TimelineTags({file,recording,busy,blocked,request,manage,onNavig
     <button aria-keyshortcuts={shortcuts.point.replace('Ctrl','Control')} disabled={!editable||locked} title={'在当前游标加点标记（'+shortcuts.point+'）'} onClick={()=>add(false)}>＋ 点标记</button>
     <button aria-keyshortcuts={shortcuts.loop.replace('Ctrl','Control')} disabled={!editable||locked||!file.selection} title={'选区起止作为循环标记（'+shortcuts.loop+'）'} onClick={()=>add(true)}>＋ 循环标记</button>
    </>}
-   {!file.temporary&&<button disabled={!readable||pending} onClick={manage}>{file.readonlyCapture?'查看标记':'管理 / 注释'} {tags.length>0&&'('+tags.length+')'}</button>}
+   {!file.temporary&&<button className="timeline-manage-tags" disabled={!readable||pending} onClick={manage}>{file.readonlyCapture?'查看标记':'管理 / 注释'} {tags.length>0&&'('+tags.length+')'}</button>}
+   {placements.some(tag=>tag.lane>0)&&<button className="timeline-more-lanes" type="button" aria-controls="timeline-marker-lanes" aria-expanded={lanesExpanded||Boolean(draft)} onClick={()=>setLanesExpanded(open=>!open)} disabled={Boolean(draft)} title={lanesExpanded||draft?'收起至一行':'展开全部标记'}>{lanesExpanded||draft?'收起':'全部标记'} · {tags.length}</button>}
    {pending||status?<small role="status">{pending?'正在处理标记…':status}</small>:null}
    {hasTrack&&<div className="timeline-selection-tools" role="group" aria-label="选区与循环">
     <button type="button" aria-pressed={!selectionMode} disabled={timelineDisabled} title="拖动图表定位游标" onClick={()=>setSelectionMode(false)}>定位</button>
@@ -257,7 +259,7 @@ export function TimelineTags({file,recording,busy,blocked,request,manage,onNavig
      </OverviewRuler>
      <OverviewWindow file={file} disabled={timelineDisabled} change={changeWindow}/>
     </div>
-    <div className="timeline-tag-lanes" style={{height:placements.length?laneHeight*(placements.reduce((last,item)=>Math.max(last,item.lane),0)+1):16}}>
+    <div id="timeline-marker-lanes" className="timeline-tag-lanes" data-expanded={lanesExpanded||Boolean(draft)} style={{height:placements.length?laneHeight*(placements.reduce((last,item)=>Math.max(last,item.lane),0)+1):16}}>
      {file.selection&&<i className="timeline-overview-selection" aria-hidden="true" style={{left:`${Number(file.selection.startFrame)*100/frames}%`,width:`${(Number(file.selection.endFrame)-Number(file.selection.startFrame))*100/frames}%`}}/>}
      {ticks.map(({left})=><i className="timeline-tag-gridline" key={left} style={{left:`${left}%`}}/>)}
      {placements.map(({tag,start,end,left,lane})=>{
@@ -265,7 +267,7 @@ export function TimelineTags({file,recording,busy,blocked,request,manage,onNavig
       const loopingNow=looping&&file.loop&&file.selection?.startFrame===tag.startFrame&&file.selection.endFrame===tag.endFrame
       const title=`${tag.label}${tag.comment?' · '+tag.comment:''} (${markerSeconds(tag.startFrame)}${tag.endFrame?' – '+markerSeconds(tag.endFrame):''} s)`
       const playLabel=looping?'循环试听':'从此处播放'
-      return <div className={looping?'range-tag':'point-tag'} key={tag.id} style={{top:lane*laneHeight}}>
+      return <div className={looping?'range-tag':'point-tag'} key={tag.id} data-overflow-lane={lane>0} style={{top:lane*laneHeight}}>
        <i className="timeline-tag-anchor" aria-hidden="true" style={{left:start}}/>
        {looping&&<i className="timeline-tag-range" aria-hidden="true" style={{left:start,width:end-start}}/>}
        <div className="timeline-tag-card" style={{left,width:Math.min(cardWidth,trackWidth)}} data-editing={draft?.marker.id===tag.id}
