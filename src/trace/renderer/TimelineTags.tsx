@@ -231,16 +231,24 @@ export function TimelineTags({file,recording,busy,blocked,request,manage,onNavig
    {hasTrack&&<div className="timeline-selection-tools" role="group" aria-label="选区与循环">
     <button type="button" aria-pressed={!selectionMode} disabled={timelineDisabled} title="拖动图表定位游标" onClick={()=>setSelectionMode(false)}>定位</button>
     <button type="button" aria-pressed={selectionMode} disabled={timelineDisabled} title={file.temporary?'拖动图表建立选区，也可用 Shift＋拖动':'拖动波形并松开，试听选区一次'} onClick={()=>setSelectionMode(true)}>选区</button>
-    <span className="timeline-selection-range" aria-label="选区范围">{file.selection?selectionTimeLabel(file.selection,file.sampleRate,offset):'无选区'}</span>
+    {(!file.selectionReference||!file.selection)&&<span className="timeline-selection-range" aria-label="选区范围">{file.selection?selectionTimeLabel(file.selection,file.sampleRate,offset):'无选区'}</span>}
     {!file.temporary&&<>
      <button type="button" disabled={timelineDisabled||recording||!file.selection||Boolean(file.selectionPreview)} onClick={()=>run('playback.setSelectionReference',{playbackId:file.id})}>设为参照</button>
-     {file.selectionReference&&<button type="button" aria-keyshortcuts="]" disabled={timelineDisabled||recording||!file.selection} title={'参照 '+selectionTimeLabel(file.selectionReference,file.sampleRate)} onClick={()=>run('playback.switchSelectionPreview',{playbackId:file.id})}>切换回听 <kbd>]</kbd></button>}
-     {file.selectionPreview&&<span className="timeline-selection-range" role="status">{file.selectionPreview==='reference'?'正在回听参照':'正在回听选区'}</span>}
+     {file.selectionReference&&<button className="selection-compare" type="button" aria-keyshortcuts="]" disabled={timelineDisabled||recording||!file.selection} title={'参照 '+selectionTimeLabel(file.selectionReference,file.sampleRate,offset)} onClick={()=>run('playback.switchSelectionPreview',{playbackId:file.id})}>切换回听 <kbd>]</kbd></button>}
     </>}
     <button type="button" className="loop-button" aria-pressed={file.loop} disabled={timelineDisabled||!file.selection} onClick={()=>file.selection&&run('playback.selection',{playbackId:file.id,...file.selection,loop:!file.loop})}>循环</button>
     <button type="button" disabled={timelineDisabled||!file.selection} title="清除选区（Ctrl+D）" onClick={()=>run('playback.clearSelection',{playbackId:file.id})}>清除选区</button>
    </div>}
   </div>
+  {hasTrack&&!file.temporary&&(file.selectionReference||file.selectionPreview)&&<div className="selection-comparison" role="group" aria-label="片段对比">
+   {file.selectionReference&&<span className="selection-comparison-chip" data-playing={file.selectionPreview==='reference'}>
+    <b>参照</b><span>{selectionTimeLabel(file.selectionReference,file.sampleRate,offset)}</span>
+   </span>}
+   {file.selection&&<span className="selection-comparison-chip" data-playing={file.selectionPreview==='selection'}>
+    <b>当前选区</b><span>{selectionTimeLabel(file.selection,file.sampleRate,offset)}</span>
+   </span>}
+   <span className="selection-comparison-state" role="status">{file.selectionPreview==='reference'?'正在回听参照':file.selectionPreview==='selection'?'正在回听选区':file.selection?'参照已固定':'划出新选区后可对比'}</span>
+  </div>}
   {hasTrack&&<div className="timeline-tag-scroll">
    <div ref={track} className="timeline-tag-overview" aria-label="时间轴">
     <div className="timeline-overview-controls">

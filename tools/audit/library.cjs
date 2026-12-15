@@ -45,7 +45,9 @@ async function main(){
   const count=command=>ev('window.__calls.filter(c=>c.command==='+JSON.stringify(command)+').length')
   const row='[data-library-row="rec-00000"]',play='[data-library-play="rec-00000"]'
   await wait('!!document.querySelector("#workbench-file")')
-  assert.equal(await ev('!!document.querySelector("[data-open-files]")'),false)
+  assert.equal(await ev('!!document.querySelector(".transport .play-button")'),false)
+  assert.equal(await count("file.open"),0)
+  assert.equal(await count("playback.play"),0)
   await c.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false})
   await click('#workbench-file');await wait('!document.querySelector(".library-panel").hidden')
   assert.equal(await ev('document.querySelector("#workbench-file").getAttribute("aria-current")'),'page')
@@ -108,7 +110,10 @@ async function main(){
   }
   report.checks.push('50/500/5000 metadata items keep mounted rows bounded at 50')
   await click('[aria-label="定位当前文件"]');await click('.library-categories button:first-child');await click('[data-library-row="rec-00000"]');if(await ev('!!document.querySelector(".library-detail-content")'))await click('.library-selected button[aria-expanded]');await shot('library-wide')
-  await c.send('Emulation.setDeviceMetricsOverride',{width:1024,height:700,deviceScaleFactor:1.5,mobile:false});await wait('document.querySelector(".library-panel").getAttribute("role")==="dialog"')
+  await c.send('Emulation.setDeviceMetricsOverride',{width:1024,height:700,deviceScaleFactor:1.5,mobile:false})
+  await wait('document.querySelector(".library-panel").hidden')
+  await click('[data-open-files]')
+  await wait('document.querySelector(".library-panel").getAttribute("role")==="dialog"')
   assert.equal(await ev('document.querySelector(".trace-main").inert'),true)
   await ev('document.querySelector("[aria-label=\\"关闭音频文件\\"]").focus()');await key('Tab','Tab',8);assert.equal(await ev('document.querySelector(".library-panel").contains(document.activeElement)'),true)
   await shot('library-drawer-150')

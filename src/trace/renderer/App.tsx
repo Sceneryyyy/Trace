@@ -12,7 +12,7 @@ import {RecordingLibrary,preferredSource} from './RecordingLibrary'
 import {LibraryPlayback} from './libraryPlayback'
 import {panRange} from './zoom'
 import {HistoryPresentation} from './historyPresentation'
-import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
+import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {TimelinePreviewProvider} from './Timeline'
 import {LiveTags,TimelineTags} from './TimelineTags'
 import {InstrumentWorkspace,WorkspaceToolbar,useWorkspace} from './InstrumentWorkspace'
@@ -63,15 +63,33 @@ export default function App(): React.JSX.Element {
     setLibraryOpen(true)
   },[setLibraryOpen])
   useEffect(()=>{if(hasLocalAudio)setBrowsingFiles(false)},[hasLocalAudio])
+  const drawerReturnFocus=useRef<HTMLElement|null>(null)
+  const drawerWasOpen=useRef(false)
   useEffect(()=>{
-    if(!libraryOpen)return
-    const trigger=document.activeElement as HTMLElement|null
-    const panel=libraryPanel.current
-
-    return()=>{
-      if(trigger?.isConnected&&(document.activeElement===document.body||panel?.contains(document.activeElement)))trigger.focus()
+    const remember=(event:FocusEvent)=>{
+      const target=event.target
+      if(!drawerWasOpen.current&&target instanceof HTMLElement&&!libraryPanel.current?.contains(target))drawerReturnFocus.current=target
     }
-  },[libraryOpen])
+    window.addEventListener('focusin',remember)
+    return()=>window.removeEventListener('focusin',remember)
+  },[])
+  useLayoutEffect(()=>{
+    if(drawer){
+      if(!drawerWasOpen.current){
+        const target=document.activeElement
+        drawerReturnFocus.current=target instanceof HTMLElement&&target!==document.body&&!libraryPanel.current?.contains(target)?target:drawerReturnFocus.current
+      }
+      drawerWasOpen.current=true
+      return
+    }
+    if(!drawerWasOpen.current)return
+    drawerWasOpen.current=false
+    const target=drawerReturnFocus.current
+    drawerReturnFocus.current=null
+    if(document.activeElement!==document.body&&!libraryPanel.current?.contains(document.activeElement))return
+    const fallback=document.querySelector<HTMLElement>('.library-toggle')
+    ;(target?.isConnected&&target.checkVisibility()&&!target.closest('[inert]')?target:fallback)?.focus({preventScroll:true})
+  },[drawer])
   const [devices, setDevices] = useState<Device[]>([])
   const [presentation]=useState(()=>new HistoryPresentation())
   const [busy, setBusy] = useState(false),busyRef=useRef(false)
@@ -387,13 +405,13 @@ export default function App(): React.JSX.Element {
       </button></div>
       {!focusMode&&recordControl}
 
-      <button id="workbench-live" className="return-live" aria-label="实时监测" aria-current={viewName==='live'?'page':undefined} aria-controls="workbench-analysis" disabled={busy} onClick={showLive}>
+      <button id="workbench-live" className="return-live" aria-label="实时监测" title="实时监测" aria-current={viewName==='live'?'page':undefined} aria-controls="workbench-analysis" disabled={busy} onClick={showLive}>
        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5"/></svg><span>实时监测</span>
       </button>
-      <button id="workbench-file" aria-label="文件分析" aria-current={viewName==='file'?'page':undefined} aria-controls={reportOpen&&hasLocalAudio?'workbench-analysis':'recording-library-panel'} disabled={busy} onClick={showFiles}>
+      <button id="workbench-file" aria-label="文件分析" title="文件分析" aria-current={viewName==='file'?'page':undefined} aria-controls={reportOpen&&hasLocalAudio?'workbench-analysis':'recording-library-panel'} disabled={busy} onClick={showFiles}>
        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg><span>文件分析</span>
       </button>
-      <button className="report-button" aria-current={reportOpen?'page':undefined} aria-controls={reportVisited?'workbench-report':undefined} onClick={()=>openReports()}>
+      <button className="report-button" aria-label="测量报告" title="测量报告" aria-current={reportOpen?'page':undefined} aria-controls={reportVisited?'workbench-report':undefined} onClick={()=>openReports()}>
        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM9 11h6m-6 4h6"/></svg><span>测量报告</span>
       </button>
       <div className="rail-presets">
@@ -441,7 +459,12 @@ export default function App(): React.JSX.Element {
     {state.support?.previousInterrupted&&!dismissedRecovery&&<div className="error-banner" role="status"><strong>上次未正常退出</strong><span>请检查录音与恢复状态；可在帮助中导出诊断。</span><button onClick={()=>{showLibrary(true);setDismissedRecovery(true)}}>查看音频文件</button><button onClick={()=>setDismissedRecovery(true)}>关闭提示</button></div>}
     <div className="workbench-body">
 
-     {fileLanding&&!reportOpen&&<section className="workbench-file-empty" aria-label="文件工作台"><h2>文件</h2><p>选择已保存的缓存、录音或导入音频。</p></section>}
+     {fileLanding&&!reportOpen&&<section className="workbench-file-empty" aria-labelledby="workbench-file-empty-title"><div className="file-empty-content">
+       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3zM7 14h2l2-3 2 5 2-2h2"/></svg>
+       <h2 id="workbench-file-empty-title">选择一份音频开始分析</h2>
+       <p>录音、已保存的缓存和导入素材都在右侧音频列表。</p>
+       {!libraryOpen&&<button type="button" aria-controls="recording-library-panel" onClick={()=>showLibrary(true)}>打开音频列表</button>}
+     </div></section>}
      <div className="workbench-analysis" id="workbench-analysis" hidden={reportOpen||fileLanding}>
     <div className="workbench-heading"><WorkbenchSourceBar inputs={viewInputs} file={file} busy={busy} run={run} inspectAt={inspectAt} changeWindow={changeWindow} changeDisplay={changeDisplay} setRecordWindow={setRecordWindow} isRecording={isRecording}/><WorkspaceToolbar value={workspace.value} change={workspace.change} error={workspace.error} retry={workspace.retry}/></div>
     {!workspace.value.locked&&<div className="layout-edit-hint" role="status"><span>拖动标题移动仪器 · 拖动分隔线调整大小</span><span>也可在仪器设置中选择“移动仪器”</span></div>}

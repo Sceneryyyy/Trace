@@ -92,3 +92,10 @@
 .timeline-tag-editor .timeline-tag-comment { flex: 1 1 180px; }
 .timeline-tag-editor textarea { resize: vertical; }
 .timeline-tag-editor button { min-height: 27px; padding: 2px 8px; font-size: 11px; }
+
+/* The two ranges stay legible while the waveform remains on the candidate. */
+.selection-comparison{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;font-size:11px}
+.selection-comparison-chip{display:inline-flex;align-items:baseline;gap:6px;padding:3px 7px;border:1px solid var(--border);border-radius:6px;color:var(--secondary);font-variant-numeric:tabular-nums}
+.selection-comparison-chip b{font-weight:600;color:var(--text)}
+.selection-comparison-chip[data-playing=true]{border-color:var(--accent-border);background:var(--accent-bg);color:var(--accent)}
+.selection-comparison-state{color:var(--secondary)}

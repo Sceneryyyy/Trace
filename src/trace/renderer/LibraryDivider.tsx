@@ -9,7 +9,7 @@ function limits(){
 
 export function LibraryDivider(){
  const ref=useRef<HTMLDivElement>(null)
- const drag=useRef<{x:number,width:number}|null>(null)
+ const drag=useRef<{x:number,width:number,last:number}|null>(null)
  const [{normal,max},setLimits]=useState(limits)
  const [preferred,setPreferred]=useState(()=>{
   try{return Number(localStorage.getItem(storageKey))||0}catch{return 0}
@@ -41,13 +41,23 @@ export function LibraryDivider(){
   }}
   onPointerDown={e=>{
    if(e.button!==0||!e.isPrimary)return
-   drag.current={x:e.clientX,width}
+   drag.current={x:e.clientX,width,last:width}
    e.currentTarget.setPointerCapture(e.pointerId)
   }}
   onPointerMove={e=>{
    const start=drag.current
-   if(start&&e.currentTarget.hasPointerCapture(e.pointerId))setPreferred(clamp(start.width+start.x-e.clientX))
+   if(start&&e.currentTarget.hasPointerCapture(e.pointerId)){
+    start.last=clamp(start.width+start.x-e.clientX)
+    setPreferred(start.last)
+   }
   }}
-  onLostPointerCapture={()=>{if(drag.current)save(width);drag.current=null}}
+  onPointerUp={e=>{
+   const start=drag.current
+   if(!start||!e.currentTarget.hasPointerCapture(e.pointerId))return
+   drag.current=null
+   save(clamp(start.width+start.x-e.clientX))
+  }}
+  onPointerCancel={()=>{if(drag.current)setPreferred(drag.current.width);drag.current=null}}
+  onLostPointerCapture={()=>{const start=drag.current;drag.current=null;if(start)save(start.last)}}
  />
 }

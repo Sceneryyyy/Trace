@@ -114,7 +114,7 @@ export function Timeline({waitingForFile=false,layer,kind='both',traces=['m','s'
     const a=Math.max(left,Math.min(right,x(selected.startFrame))),b=Math.max(left,Math.min(right,x(selected.endFrame)))
     ctx.fillStyle=t['selection-fill'];ctx.fillRect(a,top,Math.max(0,b-a),bottom-top)
     ctx.strokeStyle=t['selection-edge'];ctx.lineWidth=1
-    for(const p of [a,b]){ctx.beginPath();ctx.moveTo(p,top);ctx.lineTo(p,bottom);ctx.stroke();ctx.fillStyle=t['selection-edge'];ctx.fillRect(p-2,top,4,9)}
+    for(const p of [a,b]){ctx.beginPath();ctx.moveTo(p,top);ctx.lineTo(p,bottom);ctx.stroke();ctx.fillStyle=t['selection-fill'];ctx.fillRect(p-4,top,8,9);ctx.strokeRect(p-4,top,8,9)}
    }
    const available=snapshot?.timelineAvailableRange
     if(available&&!file){

@@ -47,6 +47,8 @@ window.trace={onState:fn=>{listeners.add(fn);return()=>listeners.delete(fn)},onS
  else if(command==='playback.play'||command==='playback.pause')publish({playback:{...state.playback,outputReady:command==='playback.play',phase:command==='playback.play'?'playing':'paused'}})
  else if(command==='playback.window')publish({playback:{...state.playback,startFrame:payload.startFrame,endFrame:payload.endFrame,follow:false}})
  else if(command==='playback.selection')publish({playback:{...state.playback,selection:{startFrame:payload.startFrame,endFrame:payload.endFrame},loop:payload.loop}})
+ else if(command==='playback.setSelectionReference')publish({playback:{...state.playback,selectionReference:state.playback.selection}})
+ else if(command==='playback.switchSelectionPreview')publish({playback:{...state.playback,selectionPreview:state.playback.selectionPreview==='reference'?'selection':'reference'}})
  else if(command==='playback.clearSelection')publish({playback:{...state.playback,selection:null,loop:false}})
  else if(command==='playback.seek'||command==='report.jump'){
   const file=state.playback,positionFrame=command==='report.jump'?reportResult.eventPreview[payload.index].startFrame:payload.positionFrame
