@@ -211,15 +211,28 @@
  .trace-app .loudness-values .summary-metric{flex-wrap:wrap;gap:2px 4px}
 }
 
-.workbench-alerts:empty{display:none}
-.workbench-alerts{flex:0 0 auto;min-width:0;max-height:min(20vh,160px);overflow:auto;scrollbar-width:thin}
+.workbench-alerts{display:flex;flex:0 0 auto;flex-direction:column;min-width:0;max-height:min(20vh,160px);overflow:hidden;background:var(--panel);border-top:1px solid var(--border)}
+.workbench-alert-list{position:relative;min-height:0;overflow:auto;scrollbar-width:thin;scroll-padding-block:4px}
+.workbench-alert-summary{flex:none;display:flex;justify-content:space-between;align-items:center;padding:2px 10px 2px 12px;min-height:26px;color:var(--secondary);font-size:11px;line-height:1}
+.workbench-alert-summary b{display:inline-block;min-width:16px;padding:2px 4px;border-radius:8px;background:var(--control-bg);color:var(--text);text-align:center}
+.workbench-alert-summary button{min-height:23px;padding:2px 6px;font-size:11px}
+.workbench-alert-list>.error-banner+.error-banner{border-top:1px solid var(--border)}
 .timeline-tag-actions>.timeline-more-lanes{display:none}
 @media(max-height:800px){
  .trace-app .workbench-alerts{max-height:clamp(54px,12vh,96px)}
- .trace-app .workbench-alerts>.error-banner{padding:5px 10px;gap:5px 8px}
- .trace-app .workbench-alerts>.error-banner>span{min-width:min(210px,100%)}
+ .trace-app .workbench-alert-list>.error-banner{padding:5px 10px;gap:5px 8px}
+ .trace-app .workbench-alert-list>.error-banner>span{min-width:min(210px,100%)}
  .timeline-tag-actions>.timeline-more-lanes{display:inline-flex}
  .timeline-tag-lanes[data-expanded=false]{max-height:32px;overflow:hidden}
  .timeline-tag-lanes[data-expanded=false] .timeline-tag-card{top:2px;height:28px}
  .timeline-tag-lanes[data-expanded=false]>[data-overflow-lane=true]{visibility:hidden}
+}
+
+
+/* Processing is a normal state. Keep the short-window status to one row. */
+.selection-statistics:is([data-state=pending],[data-state=cancelled]) p{color:var(--secondary)}
+.selection-statistics:is([data-state=pending],[data-state=cancelled]) p::before{content:none}
+@media(max-height:800px){
+ .workspace-selection .selection-statistics[data-state=pending]{flex-wrap:wrap;gap:4px 12px;margin-top:4px;padding:5px 10px}
+ .workspace-selection .selection-statistics[data-state=pending]>header{flex-direction:row;align-items:baseline;min-width:0}
 }

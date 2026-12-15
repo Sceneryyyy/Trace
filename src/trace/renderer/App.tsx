@@ -344,6 +344,20 @@ export default function App(): React.JSX.Element {
   const captureError=state.error||(!file?sourceError:null)
   const fileError=file?.error||(file&&!state.error?sourceError:null)
   const operationError=message&&!(libraryOpen&&libraryError)&&!(fileError&&message.includes(fileError))&&!(captureError&&message.includes(captureError))?userError(message):''
+  const showFileError=Boolean(!fileLanding&&fileError&&!fileError.startsWith('FILE_SNAPSHOT_FAILED:'))
+  const workbenchAlertCount=[captureError,showFileError,operationError,state.preferencesError].filter(Boolean).length
+  const workbenchAlertList=useRef<HTMLDivElement|null>(null)
+  const alertIndex=useRef(0)
+  useEffect(()=>{alertIndex.current=0;workbenchAlertList.current?.scrollTo(0,0)},[captureError,showFileError,fileError,operationError,state.preferencesError])
+  const showNextAlert=()=>{
+    const list=workbenchAlertList.current
+    if(!list?.children.length)return
+    alertIndex.current=(alertIndex.current+1)%list.children.length
+    const item=list.children[alertIndex.current] as HTMLElement
+    list.scrollTop=item.offsetTop
+    const target=item.querySelector<HTMLElement>('button:not(:disabled)')
+    if(target)target.focus({preventScroll:true})
+  }
   const feedbackFile=file&&fileError!==file.error?{...file,error:fileError}:file
   const snapshotFailure=state.error?.startsWith('RECORD_SNAPSHOT_FAILED:')
   const viewName=reportOpen?'report':hasLocalAudio||fileLanding?'file':'live'
@@ -515,11 +529,17 @@ export default function App(): React.JSX.Element {
       <ReportPanel section={reportSection} setSection={setReportSection} active={reportOpen} file={fileLanding?null:file} targets={targets} jobs={state.reportJobs||[]} recording={isRecording} progress={state.captureProgress} request={reportRequest} onNavigate={closeReports}/>
      </section>}
     </div>
-    <div className="workbench-alerts">{state.preferencesError&&<div className="error-banner" role="status"><strong>设置未保存</strong><span>设置文件暂时被占用或无法写入；已保留上次保存的配置。</span><button onClick={()=>void command('preferences.retry').catch(()=>{})}>重试保存</button></div>}
+    {workbenchAlertCount>0&&<section className="workbench-alerts" aria-label="工作台提示">
+      {workbenchAlertCount>1&&<div className="workbench-alert-summary"><span>工作台提示 <b>{workbenchAlertCount}</b></span>
+        <button type="button" aria-controls="workbench-alert-list" onClick={showNextAlert}>下一条</button>
+      </div>}
+      <div className="workbench-alert-list" id="workbench-alert-list" ref={workbenchAlertList}>
     {captureError&&<div className="error-banner" role="alert" data-feedback-kind="capture"><strong>采集来源需要处理</strong><span>{snapshotFailure?'录音数据更新失败，已停止本次录音并保留已写入的文件。请重新连接后重试。':'声音来源暂不可用，请重试或选择其他设备。'}</span><button onClick={()=>setModal('device')}>采集设备</button>{snapshotFailure&&<button onClick={()=>showLibrary(true)}>查看录音</button>}{state.deviceId&&!isRecording&&!file?.outputReady&&<button disabled={busy} onClick={()=>run('live.start',{deviceId:state.deviceId})}>重新连接</button>}</div>}
-    {!fileLanding&&fileError&&!fileError.startsWith('FILE_SNAPSHOT_FAILED:')&&<div className="error-banner" role="alert" data-feedback-kind="file" data-feedback-source={file?.id}><strong>{history?'实时缓存需要处理':'当前文件需要处理'}</strong><span>{userError(fileError)}；历史数据仍可查看。</span>{!history&&<button onClick={()=>showLibrary()}>查看文件</button>}<button disabled={busy||isRecording} onClick={()=>file&&run('playback.play',{playbackId:file.id})}>重试回听</button></div>}
+    {showFileError&&fileError&&<div className="error-banner" role="alert" data-feedback-kind="file" data-feedback-source={file?.id}><strong>{history?'实时缓存需要处理':'当前文件需要处理'}</strong><span>{userError(fileError)}；历史数据仍可查看。</span>{!history&&<button onClick={()=>showLibrary()}>查看文件</button>}<button disabled={busy||isRecording} onClick={()=>file&&run('playback.play',{playbackId:file.id})}>重试回听</button></div>}
     {operationError&&<div className="error-banner" role="alert" data-feedback-kind="operation"><strong>操作未完成</strong><span>{operationError}</span><button disabled={busy} onClick={()=>command('app.copyDiagnostics').then(()=>setCopied(true)).catch(()=>{})}>{copied?'已复制诊断':'复制诊断'}</button><button onClick={()=>setMessage('')}>关闭提示</button></div>}
-    </div>
+    {state.preferencesError&&<div className="error-banner" role="status"><strong>设置未保存</strong><span>设置文件暂时被占用或无法写入；已保留上次保存的配置。</span><button onClick={()=>void command('preferences.retry').catch(()=>{})}>重试保存</button></div>}
+      </div>
+    </section>}
     {!fileLanding&&<ContinuityBar inputs={viewInputs}/>}
 
     <footer className="transport">

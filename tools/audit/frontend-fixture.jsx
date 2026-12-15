@@ -79,7 +79,8 @@ window.trace={onState:fn=>{listeners.add(fn);return()=>listeners.delete(fn)},onS
 applyTheme('trace-green');createRoot(document.getElementById('root')).render(<App/>);
 
 // Deterministic synthetic signal for evaluating meter and waveform presentation.
-window.__signal=()=>{
+let signalSequence=state.eventSequence
+window.__signal=(source='live')=>{
  const envelope=t=>.15+.13*Math.sin(9*t)+.12*Math.sin(4*t)+.46*Math.pow(Math.sin(1.7*t),6)
  const waveform=Array.from({length:1600},(_,i)=>{
   const t=i/160
@@ -90,8 +91,12 @@ window.__signal=()=>{
   frame:String(i*960),flags:0,m:metric(-26+17*envelope(i/50)+.8*Math.sin(i*.7),'LUFS'),
   s:metric(-22+2.4*Math.sin(i/44),'LUFS'),i:metric(-23+.5*Math.sin(i/80),'LUFS')
  }))
- window.__frame({...summary,sourceKind:'live',sourceId:state.deviceId,format,stateRevision:state.revision,eventSequence:state.eventSequence+1,
-  positionFrame:'480000',active:true,continuity:'complete',diagnostics:{replayStartFrame:'0',replayEndFrame:'480000',replayFrames:480000},
+ const file=source==='file'?state.playback:null
+ const frameIdentity=file?{sourceKind:'file',sourceId:file.id,positionFrame:file.positionFrame,
+  playback:{generation:file.generation},fileView:{...file,cursorFrame:file.positionFrame,playingIntent:false,wholeFileIntegrated:summary.integratedToCursor}}
+  :{sourceKind:'live',sourceId:state.deviceId,positionFrame:'480000'}
+ window.__frame({...summary,format,stateRevision:state.revision,eventSequence:++signalSequence,
+  ...frameIdentity,active:true,continuity:'complete',diagnostics:{replayStartFrame:'0',replayEndFrame:'480000',replayFrames:480000},
   channels:[0,1].map(c=>({samplePeak:metric(-5.4-c,'dBFS'),rms:metric(-18.4-c,'dBFS'),truePeak:metric(-4.1-c,'dBTP')})),
   momentary:loudnessHistory.at(-1).m,shortTerm:loudnessHistory.at(-1).s,waveform,loudnessHistory})
 }

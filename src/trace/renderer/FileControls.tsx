@@ -35,12 +35,13 @@ export function SelectionStats({view,rate}:{view:FileView;rate:number}):React.JS
  const job=view.selectionAnalysis
  const metric=(m?:Metric)=>m?.status==='ready'&&m.value!==null?m.value.toFixed(1).replace('-','−'):m?.status==='silence'?'−∞':'—'
  const length=BigInt(view.selection.endFrame)-BigInt(view.selection.startFrame)
- return <section className="selection-statistics" aria-label="选区独立统计">
+ const status=job?.phase==='failed'?'failed':job?.phase==='cancelled'?'cancelled':job?.phase==='ready'&&job.summary?'ready':'pending'
+ return <section className="selection-statistics" aria-label="选区独立统计" data-state={status}>
   <header><b>选区独立统计</b><small>{timecode(length.toString(),rate)}</small></header>
   {job?.phase==='ready'&&job.summary?<dl>
    <div><dt>I · LUFS</dt><dd>{metric(job.summary.integratedToCursor)}</dd></div>
    <div><dt>LRA{length<BigInt(rate)*60n?' 暂估':''} · LU</dt><dd>{metric(job.summary.loudnessRange)}</dd></div>
    <div><dt>MAX TP · dBTP</dt><dd>{metric(job.summary.maxTruePeak)}</dd></div>
-  </dl>:<p>{job?.phase==='failed'?'选区分析失败：'+userError(job.error):job?.phase==='cancelled'?'选区分析已取消':'选区分析中…'}</p>}
+  </dl>:<p role="status">{job?.phase==='failed'?'选区分析失败：'+userError(job.error):job?.phase==='cancelled'?'选区分析已取消':'选区分析中…'}</p>}
  </section>
 }
